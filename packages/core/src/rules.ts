@@ -21,6 +21,8 @@ export const RULES = {
     twapWindowSeconds: 30 * 60,
   },
 
+  /** pm-AMM minimum market duration. */
+  minMarketSeconds: 300,
   minStrikes: 4,
   probabilityBounds: { min: 0.02, max: 0.98 },
   liquidityWeights: { nearMedian: 1.5, other: 1 },

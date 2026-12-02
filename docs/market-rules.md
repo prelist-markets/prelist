@@ -34,7 +34,7 @@ Each rung is an independent binary market on the pm-AMM, collateralised in USDC.
 
 ### 3.1 Price ladder
 - **Question:** "Will `ASSET` trade above `Kᵢ` at `T`?"
-- **Schedule:** daily ladders settle at 16:00 UTC. Weekly ladders settle on Fridays at 16:00 UTC.
+- **Schedule:** daily ladders settle at 16:00 UTC. Weekly ladders settle on Fridays at 16:00 UTC. A ladder opened less than 5 minutes before a close settles at the following close, because pm-AMM markets last at least 300 seconds.
 - **Reference pool:** the asset's USD-quoted pool with the deepest liquidity, chosen when the ladder opens and named in its rules.
 - **Settlement value:** `V = TWAP(reference pool, [T − 5 min, T))` (section 4.1).
 
@@ -64,10 +64,13 @@ Inputs: a pool, a window `[A, B)` whose length is a whole number of minutes, and
 
 | Condition at `T` | Action |
 |---|---|
-| Top pool liquidity below $50,000 | Use the aggregated on-chain token price instead of the single pool. Record the fallback in the evidence. |
-| TWAP invalid (coverage below 50%) | Retry every 5 minutes for up to 60 minutes, then use the aggregated token price. If that is also unavailable, escalate to manual review with published reasoning. |
-| Independent cross-check differs by more than 0.5% (price ladders) | Wait 10 minutes, refetch, and flag the evidence for review before resolving. |
 | Token not launched (launch ladder) | Resolve every rung NO. |
+| Pool liquidity below $50,000, or unknown | Use the aggregated on-chain token price instead of the single pool, and record the fallback. If no aggregated price is available, retry every 5 minutes for up to 60 minutes, then escalate to manual review. |
+| TWAP invalid (coverage below 50%) or candles unavailable | Retry every 5 minutes for up to 60 minutes, then use the aggregated token price. If that is also unavailable, escalate to manual review with published reasoning. |
+| Independent cross-check differs by more than 0.5% (price ladders) | Wait 10 minutes and refetch. If the difference remains, escalate to manual review before resolving. |
+| Total supply unavailable (launch ladder) | Escalate to manual review. |
+
+Checks run in the order above. Retries are counted from `T`.
 
 ### 4.4 Resolution
 
