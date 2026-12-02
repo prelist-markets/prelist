@@ -1,3 +1,11 @@
+export type { Forecast, ReliabilityBin } from "./analytics/calibration";
+export { brierScore, reliabilityBins } from "./analytics/calibration";
+export type { LogNormalFit } from "./analytics/comps";
+export { fitLogNormal, selectComps } from "./analytics/comps";
+export type { ImpliedDistribution, PriceRange, RungQuote } from "./analytics/distribution";
+export { impliedDistribution } from "./analytics/distribution";
+export type { Leg, Position, Side } from "./analytics/positions";
+export { positionCost, positionLegs, positionPayout } from "./analytics/positions";
 export type { LadderPlan, LadderRung } from "./ladder/build";
 export { planLaunchLadder, planPriceLadder } from "./ladder/build";
 export { allocateLiquidity } from "./ladder/liquidity";
