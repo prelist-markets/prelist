@@ -1,0 +1,22 @@
+{
+  "name": "@prelist/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stdlib/stats-base-dists-normal-cdf": "0.3.1",
+    "@stdlib/stats-base-dists-normal-quantile": "0.3.1"
+  },
+  "devDependencies": {
+    "@prelist/config": "workspace:*",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

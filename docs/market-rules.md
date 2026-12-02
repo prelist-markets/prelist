@@ -93,7 +93,7 @@ FDV is modelled as log-normal with median `m` and log-spread `s` (section 7).
 
 1. **Quantiles.** `K_q = m · exp(s · Φ⁻¹(q))` for `q = (0.10, 0.25, 0.45, 0.65, 0.80, 0.92)`.
 2. **Round.** Round each strike to the nearest value in `{1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5} × 10ᵏ`, measured in log space, then remove duplicates.
-3. Keep at least 4 strikes. If rounding leaves fewer, add the midpoints of the widest log gaps.
+3. If fewer than 4 strikes remain, round the raw strikes to 2 significant figures instead, then to 3. If 4 distinct strikes still can't be formed, the spread is too narrow and the ladder is not created.
 
 ### 5.3 Starting odds
 
@@ -108,7 +108,11 @@ Odds fall as strikes rise, because both formulas decrease in `K`.
 
 ### 5.4 Liquidity
 
-Liquidity is split across rungs with weight 1.5 for the two rungs nearest the median and 1.0 for the rest. The pm-AMM sizes each pool from the deposit at its starting price.
+Liquidity is split across rungs with weight 1.5 for the two rungs nearest the model median (in log distance) and 1.0 for the rest.
+- The model median is `S · exp(−σ²h/2)` for price ladders and `m` for launch ladders.
+- Amounts are whole USDC base units. Any remainder from rounding down goes one unit at a time to the rungs nearest the median, so the parts always sum to the budget.
+
+The pm-AMM sizes each pool from the deposit at its starting price.
 
 ## 6. Reading a ladder
 
