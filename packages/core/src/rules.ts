@@ -21,8 +21,11 @@ export const RULES = {
     twapWindowSeconds: 30 * 60,
   },
 
-  /** pm-AMM minimum market duration. */
-  minMarketSeconds: 300,
+  /**
+   * Minimum time between planning a ladder and its close. The pm-AMM requires
+   * end_ts > now + 300 at execution; the extra lead absorbs network latency.
+   */
+  minLeadSeconds: 600,
   minStrikes: 4,
   probabilityBounds: { min: 0.02, max: 0.98 },
   liquidityWeights: { nearMedian: 1.5, other: 1 },

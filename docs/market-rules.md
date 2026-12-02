@@ -26,7 +26,8 @@ Each rung is an independent binary market on the pm-AMM, collateralised in USDC.
 ### pm-AMM constraints the rules depend on
 
 - Trading stops at a market's end time, and the market can be resolved only after it, by its authority. **Every rung's end time equals `T`.** A later end time would let people trade after the answer is known.
-- Starting prices must be within 100–9,900 basis points, and markets last at least 300 seconds.
+- Starting prices must be within 100–9,900 basis points, and a market's end time must be more than 300 seconds after its creation.
+- Resolution is checked against the on-chain clock, which can trail wall-clock time. A resolve rejected as "not expired" is retried.
 - Each swap pays a 2% fee on its USDC leg. YES↔NO swaps, complete-set redemptions and claims are fee-free.
 - Grouped markets must open at equal odds. Ladders therefore use independent markets, linked by Prelist.
 
@@ -34,7 +35,7 @@ Each rung is an independent binary market on the pm-AMM, collateralised in USDC.
 
 ### 3.1 Price ladder
 - **Question:** "Will `ASSET` trade above `Kᵢ` at `T`?"
-- **Schedule:** daily ladders settle at 16:00 UTC. Weekly ladders settle on Fridays at 16:00 UTC. A ladder opened less than 5 minutes before a close settles at the following close, because pm-AMM markets last at least 300 seconds.
+- **Schedule:** daily ladders settle at 16:00 UTC. Weekly ladders settle on Fridays at 16:00 UTC. A ladder planned less than 10 minutes before a close settles at the following close. The pm-AMM requires more than 300 seconds between a market's creation and its end time, and the extra lead absorbs network delay.
 - **Reference pool:** the asset's USD-quoted pool with the deepest liquidity, chosen when the ladder opens and named in its rules.
 - **Settlement value:** `V = TWAP(reference pool, [T − 5 min, T))` (section 4.1).
 

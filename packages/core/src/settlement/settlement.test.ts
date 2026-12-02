@@ -7,12 +7,12 @@ import { type Candle, computeTwap } from "./twap";
 
 // Unix timestamps computed independently with Python's datetime (UTC).
 const WED_1000 = 1_796_205_600; // 2026-12-02 10:00
-const WED_1555 = 1_796_226_900; // 2026-12-02 15:55
-const WED_1556 = 1_796_226_960; // 2026-12-02 15:56
+const WED_1550 = 1_796_226_600; // 2026-12-02 15:50
+const WED_1551 = 1_796_226_660; // 2026-12-02 15:51
 const WED_1600 = 1_796_227_200; // 2026-12-02 16:00
 const THU_1600 = 1_796_313_600; // 2026-12-03 16:00
-const FRI_1555 = 1_796_399_700; // 2026-12-04 15:55
-const FRI_1556 = 1_796_399_760; // 2026-12-04 15:56
+const FRI_1550 = 1_796_399_400; // 2026-12-04 15:50
+const FRI_1551 = 1_796_399_460; // 2026-12-04 15:51
 const FRI_1600 = 1_796_400_000; // 2026-12-04 16:00
 const NEXT_FRI_1600 = 1_797_004_800; // 2026-12-11 16:00
 const THU_235959 = 1_796_947_199; // 2026-12-10 23:59:59
@@ -20,20 +20,20 @@ const FRI_0000 = 1_796_947_200; // 2026-12-11 00:00
 const SAT_1600 = 1_797_091_200; // 2026-12-12 16:00
 
 describe("settlement schedule", () => {
-  it("uses today's 16:00 UTC close when at least 300 s remain", () => {
+  it("uses today's 16:00 UTC close when at least 10 minutes remain", () => {
     expect(nextDailySettlement(WED_1000)).toBe(WED_1600);
-    expect(nextDailySettlement(WED_1555)).toBe(WED_1600);
+    expect(nextDailySettlement(WED_1550)).toBe(WED_1600);
   });
 
-  it("rolls to tomorrow when less than the pm-AMM minimum duration remains", () => {
-    expect(nextDailySettlement(WED_1556)).toBe(THU_1600);
+  it("rolls to tomorrow when less than the minimum lead remains", () => {
+    expect(nextDailySettlement(WED_1551)).toBe(THU_1600);
     expect(nextDailySettlement(WED_1600)).toBe(THU_1600);
   });
 
   it("settles weekly ladders on Friday at 16:00 UTC", () => {
     expect(nextWeeklySettlement(WED_1000)).toBe(FRI_1600);
-    expect(nextWeeklySettlement(FRI_1555)).toBe(FRI_1600);
-    expect(nextWeeklySettlement(FRI_1556)).toBe(NEXT_FRI_1600);
+    expect(nextWeeklySettlement(FRI_1550)).toBe(FRI_1600);
+    expect(nextWeeklySettlement(FRI_1551)).toBe(NEXT_FRI_1600);
     expect(nextWeeklySettlement(FRI_1600)).toBe(NEXT_FRI_1600);
   });
 

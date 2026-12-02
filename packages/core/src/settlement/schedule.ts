@@ -11,18 +11,18 @@ function closeOn(midnight: number): number {
   return midnight + RULES.settlement.hourUtc * 3_600;
 }
 
-/** Next daily close (16:00 UTC) that leaves at least the pm-AMM minimum market duration. */
+/** Next daily close (16:00 UTC) at least the minimum lead time away. */
 export function nextDailySettlement(now: number): number {
   let close = closeOn(utcMidnight(now));
-  while (close - now < RULES.minMarketSeconds) close += DAY;
+  while (close - now < RULES.minLeadSeconds) close += DAY;
   return close;
 }
 
-/** Next Friday close (16:00 UTC) that leaves at least the pm-AMM minimum market duration. */
+/** Next Friday close (16:00 UTC) at least the minimum lead time away. */
 export function nextWeeklySettlement(now: number): number {
   let close = closeOn(utcMidnight(now));
   while (
-    close - now < RULES.minMarketSeconds ||
+    close - now < RULES.minLeadSeconds ||
     weekdayUtc(close) !== RULES.settlement.weeklyDayUtc
   ) {
     close += DAY;
