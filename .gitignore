@@ -1,0 +1,40 @@
+# local notes and tooling
+.local/
+CLAUDE.md
+.claude/
+
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*-keypair.json
+id.json
+wallet*.json
+
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+.next/
+out/
+dist/
+build/
+coverage/
+target/
+.turbo/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+
+# logs
+*.log
+
+# os and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
