@@ -1,3 +1,4 @@
+import Coingecko from "@coingecko/coingecko-typescript";
 import type { Candle } from "@prelist/core";
 import type { DataClient, Source } from "./client";
 import { DataError } from "./errors";
@@ -55,9 +56,18 @@ export async function minuteCandles(
     const { value, source } = await client.fetch(
       `/onchain/networks/${NETWORK}/pools/${pool}/ohlcv/minute`,
       params,
-      () => client.sdk.onchain.networks.pools.ohlcv.getTimeframe("minute", params),
+      async () => {
+        try {
+          return await client.sdk.onchain.networks.pools.ohlcv.getTimeframe("minute", params);
+        } catch (err) {
+          // An unknown pool has no candles; coverage then decides, not a crash.
+          if (err instanceof Coingecko.NotFoundError) return null;
+          throw err;
+        }
+      },
     );
     sources.push(source);
+    if (value === null) break;
 
     const rows = parseOhlcvList(value.data.attributes.ohlcv_list);
     if (rows.length === 0) break;

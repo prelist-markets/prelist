@@ -1,47 +1,42 @@
 /**
- * Live check against CoinGecko: SOL's reference pool, the last finished
- * 5-minute TWAP and its inputs. Needs COINGECKO_PRO_API_KEY or
- * COINGECKO_DEMO_API_KEY (read from the repo's .env.local). Run with:
+ * Live check against CoinGecko: a SOL price ladder settled as if its close
+ * were the last finished minute, run through the real settlement rules.
+ * Needs COINGECKO_PRO_API_KEY or COINGECKO_DEMO_API_KEY (read from the
+ * repo's .env.local). Run from the repo root with:
  *   pnpm --filter @prelist/data live
  */
-import { computeTwap, RULES } from "@prelist/core";
-import {
-  aggregatedPrice,
-  DataClient,
-  getToken,
-  hourlyCloses,
-  minuteCandles,
-  pickReferencePool,
-  tokenPools,
-  WRAPPED_SOL_MINT,
-} from "../src";
+import { decideSettlement, RULES, referencePool } from "@prelist/core";
+import { collectSettlementData, DataClient, getToken, hourlyCloses, tokenPools } from "../src";
 
 const client = new DataClient();
-const token = WRAPPED_SOL_MINT;
+const token = RULES.trustedQuotes.sol;
 
 const pools = await tokenPools(client, token);
-const pool = pickReferencePool(pools.value, token, "usd");
-if (!pool) throw new Error("no USD pool for SOL");
+const pool = referencePool(pools.value, token, "price");
+if (!pool) throw new Error("no trusted USD pool for SOL");
 console.log(
   `reference pool: ${pool.name} on ${pool.dex} (${pool.address}), $${pool.liquidityUsd?.toFixed(0)}`,
 );
 
-const end = Math.floor(Date.now() / 60_000) * 60;
-const start = end - RULES.priceLadder.twapWindowSeconds;
-const { candles } = await minuteCandles(client, {
-  pool: pool.address,
+const settleTime = Math.floor(Date.now() / 60_000) * 60;
+const data = await collectSettlementData(client, {
+  kind: "price",
+  settleTime,
   token,
-  from: start - RULES.settlement.lookbackSeconds,
-  to: end,
+  pool: pool.address,
 });
-const twap = computeTwap({ windowStart: start, windowEnd: end, candles });
-console.log(
-  `candles: ${candles.length}; 5-min TWAP to ${new Date(end * 1000).toISOString()}:`,
-  twap,
-);
+console.log(`settle time: ${new Date(settleTime * 1000).toISOString()}`);
+console.log("reference TWAP:", data.twap);
+console.log(`backup pool: ${data.backup?.pool ?? "none"}`, data.backupTwap);
+console.log("errors:", data.errors);
 
-const price = await aggregatedPrice(client, token);
-console.log(`aggregated price: ${price.value}`);
+const decision = decideSettlement({
+  ...data,
+  now: settleTime + 60,
+  crossCheck: data.crossCheck ? { ...data.crossCheck, isRecheck: false } : null,
+});
+console.log("decision:", decision);
+
 const info = await getToken(client, token);
 console.log(
   `supply: ${info.value?.totalSupply} (raw ${info.value?.rawTotalSupply}, ${info.value?.decimals} dp)`,

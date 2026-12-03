@@ -1,17 +1,19 @@
-import { decideSettlement } from "@prelist/core";
+import { decideSettlement, RULES, type SettlementInput } from "@prelist/core";
 import { describe, expect, it } from "vitest";
 import { hourlyCloses, minuteCandles } from "../src/candles";
 import { DataError } from "../src/errors";
-import { WRAPPED_SOL_MINT } from "../src/network";
-import { getPool, pickReferencePool, tokenPools } from "../src/pools";
-import { collectSettlementData } from "../src/settlement";
-import { aggregatedPrice, getToken } from "../src/token";
+import { getPool, tokenPools } from "../src/pools";
+import { collectSettlementData, type SettlementData } from "../src/settlement";
+import { getToken } from "../src/token";
 import { fakeApi, fixture, ohlcvBody } from "./fake-api";
 
-const SOL = WRAPPED_SOL_MINT;
-const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const SOL = RULES.trustedQuotes.sol;
+const USDC = RULES.trustedQuotes.usd[0];
 const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
+/** Raydium SOL/USDC, $10.2M in the fixtures. */
 const SOL_USDC = "58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2";
+/** Orca SOL/USDC, $17.0M in the fixtures: the deepest other trusted pool. */
+const SOL_USDC_ORCA = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE";
 const OHLCV = /\/ohlcv\/minute$/;
 const LATER = 1_900_000_000_000;
 
@@ -152,7 +154,6 @@ describe("getToken", () => {
     expect(value?.rawTotalSupply).toBe(6861485400242625n);
     expect(value?.totalSupply).toBeCloseTo(6861485400.242625, 6);
     expect(value?.decimals).toBe(6);
-    expect(value?.topPool).toBe("C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg");
     expect(value?.onBondingCurve).toBe(false);
   });
 
@@ -179,18 +180,6 @@ describe("getToken", () => {
   });
 });
 
-describe("aggregatedPrice", () => {
-  it("reads the routed price", async () => {
-    const api = fakeApi([[/token_price/, () => fixture("token-price")]], LATER);
-    expect((await aggregatedPrice(api.client, SOL)).value).toBeCloseTo(67.2794975, 6);
-  });
-
-  it("returns null when the token isn't priced", async () => {
-    const api = fakeApi([[/token_price/, () => fixture("token-price")]], LATER);
-    expect((await aggregatedPrice(api.client, JUP)).value).toBeNull();
-  });
-});
-
 describe("pools", () => {
   it("parses a pool", async () => {
     const api = fakeApi([[/\/pools\/[^/]+$/, () => fixture("pool")]], LATER);
@@ -205,117 +194,154 @@ describe("pools", () => {
     expect(value?.createdAt).toBe(Date.parse("2026-05-01T00:00:00Z") / 1000);
   });
 
-  it("picks the deepest USD pool and ignores spoofed liquidity", async () => {
+  it("parses a token's pools, including spoofed ones the rules must ignore", async () => {
     const api = fakeApi([[/\/tokens\/[^/]+\/pools$/, () => fixture("token-pools")]], LATER);
-    const { value: pools } = await tokenPools(api.client, SOL);
+    const { value } = await tokenPools(api.client, SOL);
+    expect(value).toHaveLength(4);
     // The fixture leads with a fake "MONERO / SOL" pool claiming about $2.1B.
-    expect(Math.max(...pools.map((p) => p.liquidityUsd ?? 0))).toBeGreaterThan(1e9);
-    const usd = pickReferencePool(pools, SOL, "usd");
-    expect(usd?.name).toBe("SOL / USDC");
-    expect(usd?.dex).toBe("orca");
-    expect(pickReferencePool(pools, SOL, "usd-or-sol")?.address).toBe(usd?.address);
+    expect(value[0]?.name).toBe("MONERO / SOL");
+    expect(value[0]?.liquidityUsd).toBeGreaterThan(1e9);
   });
 
-  it("accepts the token on either side and SOL pairs only when asked", () => {
-    const pool = (address: string, base: string, quote: string, liquidityUsd: number) => ({
-      address,
-      name: "",
-      dex: null,
-      baseToken: base,
-      quoteToken: quote,
-      liquidityUsd,
-      baseTokenPriceUsd: null,
-      quoteTokenPriceUsd: null,
-      createdAt: null,
-    });
-    const pools = [
-      pool("a", USDC, JUP, 200_000),
-      pool("b", JUP, SOL, 900_000),
-      pool("c", JUP, "Fake", 9e9),
-    ];
-    expect(pickReferencePool(pools, JUP, "usd")?.address).toBe("a");
-    expect(pickReferencePool(pools, JUP, "usd-or-sol")?.address).toBe("b");
-    expect(pickReferencePool([], JUP, "usd")).toBeNull();
+  it("returns no pools for an unknown token", async () => {
+    const api = fakeApi([[/\/pools$/, () => notFound]], LATER);
+    expect((await tokenPools(api.client, JUP)).value).toEqual([]);
   });
 });
+
+/** What the keeper does: add the clock and re-check flag, then ask the rules. */
+function decide(data: SettlementData, now: number, isRecheck = false) {
+  const input: SettlementInput = {
+    ...data,
+    now,
+    crossCheck: data.crossCheck ? { ...data.crossCheck, isRecheck } : null,
+  };
+  return decideSettlement(input);
+}
 
 describe("collectSettlementData", () => {
   const T = 1796400000; // a whole minute
   const now = T + 90;
 
-  function priceLadderApi(candles: (url: URL) => unknown) {
+  /** Minute closes for the hour of lookback plus the window, all `lookback`, then `window` in order. */
+  function series(windowMinutes: number, lookback: number, window: number[]) {
+    const closes = new Map<number, number>();
+    const start = T - windowMinutes * 60;
+    for (let t = start - 3600; t < start; t += 60) closes.set(t, lookback);
+    for (const [i, c] of window.entries()) closes.set(start + i * 60, c);
+    return closes;
+  }
+
+  function priceLadderApi(
+    perPool: Record<string, (url: URL) => unknown>,
+    pool = () => fixture("pool"),
+  ) {
     return fakeApi(
       [
-        [OHLCV, candles],
-        [/\/pools\/[^/]+$/, () => fixture("pool")],
-        [/token_price/, () => fixture("token-price")],
+        [
+          OHLCV,
+          (url) => {
+            const handler = Object.entries(perPool).find(([addr]) => url.pathname.includes(addr));
+            return handler ? handler[1](url) : notFound;
+          },
+        ],
+        [/\/tokens\/[^/]+\/pools$/, () => fixture("token-pools")],
+        [/\/pools\/[^/]+$/, pool],
       ],
       now * 1000,
     );
   }
+  const request = { kind: "price" as const, settleTime: T, token: SOL, pool: SOL_USDC };
 
-  it("settles a price ladder from a full 5-minute window", async () => {
-    const closes = new Map<number, number>();
-    for (let t = T - 3900; t < T - 300; t += 60) closes.set(t, 99);
-    for (const [i, c] of [100, 101, 102, 103, 104].entries()) closes.set(T - 300 + i * 60, c);
-    const api = priceLadderApi(candleServer(closes));
-
-    const data = await collectSettlementData(api.client, {
-      kind: "price",
-      settleTime: T,
-      token: SOL,
-      pool: SOL_USDC,
+  it("settles a price ladder from its reference pool, cross-checked by the backup pool", async () => {
+    const api = priceLadderApi({
+      [SOL_USDC]: candleServer(series(5, 99, [100, 101, 102, 103, 104])),
+      [SOL_USDC_ORCA]: candleServer(series(5, 99, [100, 101, 102, 103, 104.1])),
     });
+    const data = await collectSettlementData(api.client, request);
+
+    expect(data.reference?.pool).toBe(SOL_USDC);
+    expect(data.backup?.pool).toBe(SOL_USDC_ORCA);
     expect(data.twap).toMatchObject({ value: 102, coverage: 1, valid: true });
     expect(data.poolLiquidityUsd).toBeGreaterThan(50_000);
-    expect(data.aggregatedPriceUsd).toBeCloseTo(67.28, 2);
+    expect(data.crossCheck?.source).toBe("backup-twap");
     expect(data.errors).toEqual([]);
-    expect(data.sources.map((s) => s.endpoint)).toHaveLength(3);
     expect(data).not.toHaveProperty("launched");
-    // The candle range covers the one-hour carry-forward lookback.
-    expect(
-      api.calls.find((u) => OHLCV.test(u.pathname))?.searchParams.get("before_timestamp"),
-    ).toBe(String(T - 1));
+    const ohlcvCall = api.calls.find((u) => u.pathname.includes(`${SOL_USDC}/ohlcv`));
+    expect(ohlcvCall?.searchParams.get("before_timestamp")).toBe(String(T - 1));
 
-    expect(decideSettlement({ ...data, now })).toEqual({
+    const decision = decide(data, now);
+    expect(decision).toMatchObject({
       type: "resolve",
       value: 102,
       source: "twap",
       fallback: null,
+      crossCheck: { source: "backup-twap" },
+    });
+  });
+
+  it("never picks a spoofed pool as backup", async () => {
+    const api = priceLadderApi({ [SOL_USDC]: candleServer(series(5, 100, [100])) });
+    const data = await collectSettlementData(api.client, request);
+    expect(data.backup?.pool).toBe(SOL_USDC_ORCA);
+  });
+
+  it("waits when the reference pool and backup pool disagree", async () => {
+    const api = priceLadderApi({
+      [SOL_USDC]: candleServer(series(5, 100, [100, 100, 100, 100, 100])),
+      [SOL_USDC_ORCA]: candleServer(series(5, 98, [98, 98, 98, 98, 98])),
+    });
+    const data = await collectSettlementData(api.client, request);
+    expect(decide(data, now)).toMatchObject({ type: "wait", reason: "cross-check" });
+    expect(decide(data, now, true)).toMatchObject({ type: "manual-review" });
+  });
+
+  it("falls back to the backup pool when the reference pool is thin", async () => {
+    const thin = () => {
+      const body = fixture("pool") as { data: { attributes: Record<string, unknown> } };
+      body.data.attributes.reserve_in_usd = "1000";
+      return body;
+    };
+    const api = priceLadderApi(
+      {
+        [SOL_USDC]: candleServer(series(5, 100, [100])),
+        [SOL_USDC_ORCA]: candleServer(series(5, 98, [98, 99, 100, 101, 102])),
+      },
+      thin,
+    );
+    const data = await collectSettlementData(api.client, request);
+    expect(decide(data, now)).toEqual({
+      type: "resolve",
+      value: 100,
+      source: "backup-twap",
+      fallback: "thin-pool",
+      crossCheck: null,
     });
   });
 
   it("leaves the TWAP unknown when candles fail, so the rules retry", async () => {
-    const api = priceLadderApi(() => serverError);
-    const data = await collectSettlementData(api.client, {
-      kind: "price",
-      settleTime: T,
-      token: SOL,
-      pool: SOL_USDC,
+    const api = priceLadderApi({
+      [SOL_USDC]: () => serverError,
+      [SOL_USDC_ORCA]: () => serverError,
     });
+    const data = await collectSettlementData(api.client, request);
     expect(data.twap).toBeNull();
-    expect(data.errors[0]).toMatch(/^candles:/);
-    expect(decideSettlement({ ...data, now })).toMatchObject({
-      type: "retry",
-      reason: "low-coverage",
-    });
+    expect(data.backupTwap).toBeNull();
+    expect(data.errors[0]).toMatch(/^candles /);
+    expect(decide(data, now)).toMatchObject({ type: "retry", reason: "low-coverage" });
+    expect(decide(data, T + 3600)).toEqual({ type: "manual-review", reason: "no-price" });
   });
 
   it("throws on configuration errors instead of hiding them", async () => {
-    const api = priceLadderApi(() => ({ status: 401, body: { error: "bad key" } }));
-    await expect(
-      collectSettlementData(api.client, {
-        kind: "price",
-        settleTime: T,
-        token: SOL,
-        pool: SOL_USDC,
-      }),
-    ).rejects.toThrow();
+    const api = priceLadderApi({ [SOL_USDC]: () => ({ status: 401, body: { error: "bad key" } }) });
+    await expect(collectSettlementData(api.client, request)).rejects.toThrow();
   });
 
   describe("launch ladders", () => {
     const TOKEN = "NewToken1111111111111111111111111111111111";
-    const POOL = "NewPool11111111111111111111111111111111111";
+    const SOL_POOL = "NewSolPool111111111111111111111111111111111";
+    const USD_POOL = "NewUsdPool111111111111111111111111111111111";
+    const SPOOF = "Spoof11111111111111111111111111111111111111";
     const tokenBody = () => {
       const body = fixture("token") as { data: { attributes: Record<string, unknown> } };
       Object.assign(body.data.attributes, {
@@ -325,83 +351,59 @@ describe("collectSettlementData", () => {
       });
       return body;
     };
-    const pool = (created: string) =>
-      poolBody({ address: POOL, base: TOKEN, quote: SOL, reserve: "400000", created });
+    const launchRequest = { kind: "launch" as const, settleTime: T, token: TOKEN };
 
-    function launchApi(created: string, tokenRoute: (url: URL) => unknown = tokenBody) {
-      const closes = new Map<number, number>();
-      for (let t = T - 1800; t < T; t += 60) closes.set(t, 0.25);
+    function launchApi(options: { solPoolCreated?: string; tokenRoute?: (url: URL) => unknown }) {
+      const created = options.solPoolCreated ?? "2026-12-01T00:00:00Z";
+      const pools = [
+        poolBody({ address: SPOOF, base: TOKEN, quote: "Fake", reserve: "900000000", created }),
+        poolBody({ address: SOL_POOL, base: TOKEN, quote: SOL, reserve: "400000", created }),
+        poolBody({ address: USD_POOL, base: TOKEN, quote: USDC, reserve: "90000", created }),
+      ];
       return fakeApi(
         [
-          [OHLCV, candleServer(closes)],
-          [/\/tokens\/[^/]+\/pools$/, () => ({ data: [pool(created)] })],
-          [/\/tokens\/[^/]+$/, tokenRoute],
-          [/\/pools\/[^/]+$/, () => ({ data: pool(created) })],
           [
-            /token_price/,
-            () => ({
-              data: { id: "x", type: "simple_token_price", attributes: { token_prices: {} } },
-            }),
+            OHLCV,
+            (url) =>
+              url.pathname.includes(SOL_POOL)
+                ? candleServer(series(30, 0.25, Array(30).fill(0.25)))(url)
+                : candleServer(series(30, 0.2501, Array(30).fill(0.2501)))(url),
           ],
+          [/\/tokens\/[^/]+\/pools$/, () => ({ data: pools })],
+          [/\/tokens\/[^/]+$/, options.tokenRoute ?? tokenBody],
         ],
         now * 1000,
       );
     }
 
-    it("finds the pool at T and values FDV from a 30-minute TWAP", async () => {
-      const api = launchApi("2026-12-01T00:00:00Z");
-      const data = await collectSettlementData(api.client, {
-        kind: "launch",
-        settleTime: T,
-        token: TOKEN,
-        pool: null,
-      });
-      expect(data.pool).toBe(POOL);
+    it("chooses the deepest trusted pool at T and values FDV from a 30-minute TWAP", async () => {
+      const api = launchApi({});
+      const data = await collectSettlementData(api.client, launchRequest);
+      expect(data.reference?.pool).toBe(SOL_POOL);
+      expect(data.backup?.pool).toBe(USD_POOL);
       expect(data.launched).toBe(true);
       expect(data.totalSupply).toBe(1_000_000_000);
+      expect(data.crossCheck).toBeNull();
       expect(data.twap).toMatchObject({ value: 0.25, valid: true, minutes: 30 });
-      expect(decideSettlement({ ...data, now })).toMatchObject({
-        type: "resolve",
-        value: 250_000_000,
-      });
+      expect(decide(data, now)).toMatchObject({ type: "resolve", value: 250_000_000 });
     });
 
     it("is not launched when CoinGecko doesn't know the token", async () => {
-      const api = launchApi("2026-12-01T00:00:00Z", () => notFound);
-      const data = await collectSettlementData(api.client, {
-        kind: "launch",
-        settleTime: T,
-        token: TOKEN,
-        pool: null,
-      });
+      const api = launchApi({ tokenRoute: () => notFound });
+      const data = await collectSettlementData(api.client, launchRequest);
       expect(data.launched).toBe(false);
-      expect(decideSettlement({ ...data, now })).toEqual({
-        type: "resolve-all-no",
-        reason: "not-launched",
-      });
+      expect(decide(data, now)).toEqual({ type: "resolve-all-no", reason: "not-launched" });
     });
 
-    it("is not launched when the only pool opened after T", async () => {
-      const api = launchApi(new Date((T + 60) * 1000).toISOString());
-      const data = await collectSettlementData(api.client, {
-        kind: "launch",
-        settleTime: T,
-        token: TOKEN,
-        pool: null,
-      });
+    it("ignores pools opened after T", async () => {
+      const api = launchApi({ solPoolCreated: new Date((T + 60) * 1000).toISOString() });
+      const data = await collectSettlementData(api.client, launchRequest);
       expect(data.launched).toBe(false);
     });
 
     it("never reports 'not launched' when the API is failing", async () => {
-      const api = launchApi("2026-12-01T00:00:00Z", () => serverError);
-      await expect(
-        collectSettlementData(api.client, {
-          kind: "launch",
-          settleTime: T,
-          token: TOKEN,
-          pool: null,
-        }),
-      ).rejects.toThrow();
+      const api = launchApi({ tokenRoute: () => serverError });
+      await expect(collectSettlementData(api.client, launchRequest)).rejects.toThrow();
     });
   });
 });

@@ -180,13 +180,14 @@ describe("resolveRung", () => {
 describe("decideSettlement", () => {
   const goodTwap = { value: 150.4, coverage: 1, minutes: 5, valid: true };
   const lowTwap = { value: 150.4, coverage: 0.2, minutes: 5, valid: false };
+  const backupTwap = { value: 150.3, coverage: 1, minutes: 5, valid: true };
   const price = (overrides: Partial<SettlementInput> = {}): SettlementInput => ({
     kind: "price",
     settleTime: WED_1600,
     now: WED_1600 + 60,
     twap: goodTwap,
     poolLiquidityUsd: 5_000_000,
-    aggregatedPriceUsd: 150.3,
+    backupTwap: backupTwap,
     ...overrides,
   });
   const launch = (overrides: Partial<SettlementInput> = {}): SettlementInput =>
@@ -206,6 +207,7 @@ describe("decideSettlement", () => {
       value: 150.4,
       source: "twap",
       fallback: null,
+      crossCheck: null,
     });
   });
 
@@ -227,24 +229,29 @@ describe("decideSettlement", () => {
     });
   });
 
-  it("falls back to the aggregated price after an hour, then to manual review", () => {
+  it("falls back to the backup pool after an hour, then to manual review", () => {
     expect(decideSettlement(price({ twap: lowTwap, now: WED_1600 + 3_600 }))).toEqual({
       type: "resolve",
       value: 150.3,
-      source: "aggregated",
+      source: "backup-twap",
       fallback: "low-coverage",
+      crossCheck: null,
     });
     expect(
-      decideSettlement(price({ twap: lowTwap, aggregatedPriceUsd: null, now: WED_1600 + 3_600 })),
+      decideSettlement(price({ twap: lowTwap, backupTwap: null, now: WED_1600 + 3_600 })),
+    ).toEqual({ type: "manual-review", reason: "no-price" });
+    expect(
+      decideSettlement(price({ twap: lowTwap, backupTwap: lowTwap, now: WED_1600 + 3_600 })),
     ).toEqual({ type: "manual-review", reason: "no-price" });
   });
 
-  it("uses the aggregated price when the pool is thin (edge case 4)", () => {
+  it("uses the backup pool when the reference pool is thin (edge case 4)", () => {
     expect(decideSettlement(price({ poolLiquidityUsd: 49_999 }))).toEqual({
       type: "resolve",
       value: 150.3,
-      source: "aggregated",
+      source: "backup-twap",
       fallback: "thin-pool",
+      crossCheck: null,
     });
     expect(decideSettlement(price({ poolLiquidityUsd: 50_000 }))).toMatchObject({ source: "twap" });
     expect(decideSettlement(price({ poolLiquidityUsd: null }))).toMatchObject({
@@ -252,8 +259,8 @@ describe("decideSettlement", () => {
     });
   });
 
-  it("retries a thin pool with no aggregated price, then escalates", () => {
-    const thin = { poolLiquidityUsd: 10, aggregatedPriceUsd: null };
+  it("retries a thin pool with no valid backup, then escalates", () => {
+    const thin = { poolLiquidityUsd: 10, backupTwap: null };
     expect(decideSettlement(price(thin))).toMatchObject({ type: "retry", reason: "no-price" });
     expect(decideSettlement(price({ ...thin, now: WED_1600 + 3_600 }))).toEqual({
       type: "manual-review",
@@ -278,7 +285,7 @@ describe("decideSettlement", () => {
   });
 
   it("waits and re-checks when the cross-check differs by more than 0.5% (edge case 6)", () => {
-    const off = { priceUsd: 152, isRecheck: false };
+    const off = { source: "pyth" as const, priceUsd: 152, isRecheck: false };
     expect(decideSettlement(price({ crossCheck: off }))).toEqual({
       type: "wait",
       at: WED_1600 + 60 + 600,
@@ -290,8 +297,37 @@ describe("decideSettlement", () => {
     });
   });
 
-  it("accepts a cross-check within 0.5%", () => {
-    const close = { priceUsd: 150.4 * 1.005, isRecheck: false };
-    expect(decideSettlement(price({ crossCheck: close }))).toMatchObject({ type: "resolve" });
+  it("accepts a cross-check within 0.5% and records it", () => {
+    const close = { source: "pyth" as const, priceUsd: 150.4 * 1.005, isRecheck: false };
+    const decision = decideSettlement(price({ crossCheck: close }));
+    expect(decision).toMatchObject({ type: "resolve", crossCheck: { source: "pyth" } });
+    if (decision.type === "resolve")
+      expect(decision.crossCheck?.diff).toBeCloseTo(0.005 / 1.005, 9);
+  });
+
+  it("cross-checks the reference pool against the backup pool", () => {
+    const backup = { source: "backup-twap" as const, priceUsd: 140, isRecheck: false };
+    expect(decideSettlement(price({ crossCheck: backup }))).toMatchObject({ type: "wait" });
+  });
+
+  it("never cross-checks the backup pool against itself (edge case 12)", () => {
+    const backup = { source: "backup-twap" as const, priceUsd: 140, isRecheck: true };
+    expect(decideSettlement(price({ poolLiquidityUsd: 10, crossCheck: backup }))).toEqual({
+      type: "resolve",
+      value: 150.3,
+      source: "backup-twap",
+      fallback: "thin-pool",
+      crossCheck: null,
+    });
+    const pyth = { source: "pyth" as const, priceUsd: 140, isRecheck: true };
+    expect(decideSettlement(price({ poolLiquidityUsd: 10, crossCheck: pyth }))).toMatchObject({
+      type: "manual-review",
+      reason: "cross-check-mismatch",
+    });
+  });
+
+  it("ignores cross-checks on launch ladders", () => {
+    const off = { source: "pyth" as const, priceUsd: 1, isRecheck: true };
+    expect(decideSettlement(launch({ crossCheck: off }))).toMatchObject({ type: "resolve" });
   });
 });

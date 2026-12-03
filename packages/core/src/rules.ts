@@ -45,4 +45,13 @@ export const RULES = {
   comps: {
     minSegmentSize: 15,
   },
+
+  /** Counter-tokens a trusted pool may pair with (market rules 4.3), Solana mainnet mints. */
+  trustedQuotes: {
+    usd: [
+      "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC
+      "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT
+    ],
+    sol: "So11111111111111111111111111111111111111112", // wrapped SOL, launch ladders only
+  },
 } as const;

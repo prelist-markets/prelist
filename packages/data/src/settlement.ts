@@ -1,38 +1,51 @@
-import { type Candle, computeTwap, type LadderKind, RULES, type TwapResult } from "@prelist/core";
+import {
+  backupPool,
+  type Candle,
+  type CrossCheckSource,
+  computeTwap,
+  type LadderKind,
+  RULES,
+  referencePool,
+  type TwapResult,
+} from "@prelist/core";
 import { minuteCandles } from "./candles";
 import type { DataClient, Source } from "./client";
 import { isTransient } from "./errors";
-import { getPool, pickReferencePool, tokenPools } from "./pools";
-import { aggregatedPrice, getToken } from "./token";
+import { getPool, type PoolSnapshot, tokenPools } from "./pools";
+import { getToken } from "./token";
 
-export interface SettlementRequest {
-  kind: LadderKind;
-  /** T, unix seconds. */
-  settleTime: number;
-  token: string;
-  /**
-   * Reference pool fixed in the ladder's rules. Launch ladders may leave it
-   * null: the token's deepest USD- or SOL-quoted pool at settlement is used.
-   */
-  pool: string | null;
+export type SettlementRequest =
+  /** Price ladders name their reference pool when they open (market rules 3.1). */
+  | { kind: "price"; settleTime: number; token: string; pool: string }
+  /** Launch ladders choose theirs at settlement (market rules 3.2). */
+  | { kind: "launch"; settleTime: number; token: string };
+
+export interface PoolTwap {
+  pool: string;
+  twap: TwapResult | null;
+  candles: Candle[];
 }
 
 /**
  * Everything `decideSettlement` needs from market data, plus what the
- * evidence record stores. The keeper adds `now` and the cross-check.
+ * evidence record stores. The keeper adds `now` and whether a cross-check is
+ * the re-check.
  */
 export interface SettlementData {
   kind: LadderKind;
   settleTime: number;
-  pool: string | null;
-  twap: TwapResult | null;
+  /** Null only for a launch ladder that hasn't launched. */
+  reference: PoolTwap | null;
   poolLiquidityUsd: number | null;
-  aggregatedPriceUsd: number | null;
+  backup: PoolTwap | null;
+  twap: TwapResult | null;
+  backupTwap: TwapResult | null;
+  /** Price ladders: the backup pool as cross-check until a Pyth feed is wired in. */
+  crossCheck: { source: CrossCheckSource; priceUsd: number } | null;
   launched?: boolean;
   totalSupply?: number | null;
-  candles: Candle[];
   sources: Source[];
-  /** Transient failures that left an input null; the rules then retry. */
+  /** Transient failures that left an input null; the rules then retry or fall back. */
   errors: string[];
 }
 
@@ -49,74 +62,102 @@ export async function collectSettlementData(
   const { kind, settleTime, token } = request;
   const sources: Source[] = [];
   const errors: string[] = [];
-  const base = { kind, settleTime, candles: [] as Candle[], sources, errors };
-
-  let pool = request.pool;
-  let totalSupply: number | null = null;
-
-  if (kind === "launch") {
-    const tokenData = await getToken(client, token);
-    sources.push(tokenData.source);
-    totalSupply = tokenData.value?.totalSupply ?? null;
-    if (tokenData.value !== null && pool === null) {
-      const pools = await tokenPools(client, token);
-      sources.push(pools.source);
-      pool = pickReferencePool(pools.value, token, "usd-or-sol")?.address ?? null;
-    }
-    if (tokenData.value === null || pool === null) {
-      return {
-        ...base,
-        pool,
-        twap: null,
-        poolLiquidityUsd: null,
-        aggregatedPriceUsd: null,
-        launched: false,
-        totalSupply,
-      };
-    }
-  }
-  if (pool === null) throw new Error("price ladders need a reference pool");
-
   const window =
     kind === "price" ? RULES.priceLadder.twapWindowSeconds : RULES.launchLadder.twapWindowSeconds;
   const windowStart = settleTime - window;
 
-  const [candleData, poolData, priceData] = await Promise.all([
-    attempt("candles", errors, () =>
+  const poolTwap = async (pool: string): Promise<PoolTwap> => {
+    const result = await attempt(`candles ${pool}`, errors, () =>
       minuteCandles(client, {
         pool,
         token,
         from: windowStart - RULES.settlement.lookbackSeconds,
         to: settleTime,
       }),
-    ),
-    kind === "launch"
-      ? getPool(client, pool)
-      : attempt("pool", errors, () => getPool(client, pool)),
-    attempt("aggregated price", errors, () => aggregatedPrice(client, token)),
+    );
+    if (!result) return { pool, twap: null, candles: [] };
+    sources.push(...result.sources);
+    return {
+      pool,
+      candles: result.candles,
+      twap: computeTwap({ windowStart, windowEnd: settleTime, candles: result.candles }),
+    };
+  };
+
+  let launched: boolean | undefined;
+  let totalSupply: number | null = null;
+  let candidates: PoolSnapshot[] | null;
+  let referenceAddress: string | null;
+  let referenceLiquidity: number | null;
+
+  if (request.kind === "launch") {
+    // Not caught: an unknown launch status must stop the job, not resolve NO.
+    const tokenData = await getToken(client, token);
+    sources.push(tokenData.source);
+    totalSupply = tokenData.value?.totalSupply ?? null;
+    const pools = tokenData.value ? await tokenPools(client, token) : null;
+    if (pools) sources.push(pools.source);
+    // Only pools that existed before T count (market rules 3.2).
+    candidates = (pools?.value ?? []).filter(
+      (p) => p.createdAt === null || p.createdAt < settleTime,
+    );
+    const reference = referencePool(candidates, token, "launch");
+    launched = reference !== null;
+    referenceAddress = reference?.address ?? null;
+    referenceLiquidity = reference?.liquidityUsd ?? null;
+  } else {
+    referenceAddress = request.pool;
+    const [poolData, pools] = await Promise.all([
+      attempt("reference pool", errors, () => getPool(client, request.pool)),
+      attempt("token pools", errors, () => tokenPools(client, token)),
+    ]);
+    if (poolData) sources.push(poolData.source);
+    if (pools) sources.push(pools.source);
+    candidates = pools?.value ?? null;
+    referenceLiquidity = poolData?.value?.liquidityUsd ?? null;
+  }
+
+  if (referenceAddress === null) {
+    return {
+      kind,
+      settleTime,
+      reference: null,
+      poolLiquidityUsd: null,
+      backup: null,
+      twap: null,
+      backupTwap: null,
+      crossCheck: null,
+      launched: false,
+      totalSupply,
+      sources,
+      errors,
+    };
+  }
+
+  const backupAddress = candidates
+    ? (backupPool(candidates, token, kind, referenceAddress)?.address ?? null)
+    : null;
+  const [reference, backup] = await Promise.all([
+    poolTwap(referenceAddress),
+    backupAddress ? poolTwap(backupAddress) : Promise.resolve(null),
   ]);
 
-  if (candleData) sources.push(...candleData.sources);
-  if (poolData) sources.push(poolData.source);
-  if (priceData) sources.push(priceData.source);
-
-  const poolSnapshot = poolData?.value ?? null;
-  // Tradable at T means the pool existed before T. A pool we can't date still counts.
-  const launched =
-    poolSnapshot !== null &&
-    (poolSnapshot.createdAt === null || poolSnapshot.createdAt < settleTime);
-
-  const candles = candleData?.candles ?? [];
-  const twap = candleData ? computeTwap({ windowStart, windowEnd: settleTime, candles }) : null;
-
+  const backupValue = backup?.twap?.valid ? backup.twap.value : null;
   return {
-    ...base,
-    pool,
-    twap,
-    candles,
-    poolLiquidityUsd: poolSnapshot?.liquidityUsd ?? null,
-    aggregatedPriceUsd: priceData?.value ?? null,
-    ...(kind === "launch" ? { launched, totalSupply } : {}),
+    kind,
+    settleTime,
+    reference,
+    poolLiquidityUsd: referenceLiquidity,
+    backup,
+    twap: reference.twap,
+    backupTwap: backup?.twap ?? null,
+    crossCheck:
+      kind === "price" && backupValue !== null
+        ? { source: "backup-twap", priceUsd: backupValue }
+        : null,
+    ...(kind === "launch" ? { launched: launched === true, totalSupply } : {}),
+    sources,
+    errors,
   };
 }
 

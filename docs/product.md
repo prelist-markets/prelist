@@ -93,7 +93,7 @@ The pm-AMM models outcomes that evolve like a random walk, such as "price at tim
 |---|---|
 | Long-tail ladders depend on sponsor-funded liquidity | Validate with launch teams early; price ladders carry the product between launches |
 | Settlement trust while the keeper resolves markets | Fixed public rules, published evidence, then an on-chain resolver (see [roadmap](roadmap.md)) |
-| Price manipulation in thin new pools | Time-weighted prices, minimum pool liquidity, aggregated fallback price |
+| Price manipulation in thin new pools | Time-weighted prices, minimum pool liquidity, trusted-pool filter, backup pool and Pyth cross-checks |
 | The pm-AMM is unaudited, with a single upgrade key | Devnet until audits and governance are in place |
 | Regulation of price-outcome contracts | Blocked regions and terms before any mainnet release; legal review |
 | Cyclical launch demand | Always-on daily and weekly price ladders |

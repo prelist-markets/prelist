@@ -1,7 +1,7 @@
 import Coingecko from "@coingecko/coingecko-typescript";
 import { wholeTokenSupply } from "@prelist/core";
 import type { DataClient, Fetched } from "./client";
-import { addressFromId, NETWORK } from "./network";
+import { NETWORK } from "./network";
 import { parseIsoSeconds, parseRawAmount, parseUsd } from "./parse";
 
 export interface TokenSnapshot {
@@ -9,14 +9,13 @@ export interface TokenSnapshot {
   symbol: string;
   name: string;
   decimals: number;
+  /** CoinGecko's routed price: no timestamp or named pool, so for display only, never settlement. */
   priceUsd: number | null;
   fdvUsd: number | null;
   /** Raw on-chain supply; null if the API sent something we can't parse exactly. */
   rawTotalSupply: bigint | null;
   /** Whole tokens: raw ÷ 10^decimals (market rules 4.2). */
   totalSupply: number | null;
-  /** Most liquid pool per CoinGecko, or null when the token has none. */
-  topPool: string | null;
   lastTradeAt: number | null;
   /** Still on a launchpad bonding curve (not graduated). */
   onBondingCurve: boolean;
@@ -42,7 +41,6 @@ export async function getToken(
         fdvUsd: parseUsd(a.fdv_usd),
         rawTotalSupply: raw,
         totalSupply: raw === null ? null : wholeTokenSupply(raw, a.decimals),
-        topPool: addressFromId(data.relationships.top_pools?.data?.[0]?.id),
         lastTradeAt: parseIsoSeconds(a.last_trade_timestamp),
         onBondingCurve: a.launchpad_details !== undefined && a.launchpad_details.completed !== true,
       };
@@ -51,25 +49,4 @@ export async function getToken(
       throw err;
     }
   });
-}
-
-/**
- * Aggregated on-chain USD price: CoinGecko routes to the best pool by
- * liquidity and activity. The settlement fallback source (market rules 4.3).
- */
-export async function aggregatedPrice(
-  client: DataClient,
-  address: string,
-): Promise<Fetched<number | null>> {
-  const params = { network: NETWORK };
-  return client.fetch(
-    `/onchain/simple/networks/${NETWORK}/token_price/${address}`,
-    params,
-    async () => {
-      const res = await client.sdk.onchain.simple.networks.tokenPrice.getAddresses(address, params);
-      const prices = res.data.attributes.token_prices;
-      // Solana addresses are case-sensitive, so only match exactly.
-      return parseUsd(prices[address]);
-    },
-  );
 }

@@ -36,15 +36,17 @@ Each rung is an independent binary market on the pm-AMM, collateralised in USDC.
 ### 3.1 Price ladder
 - **Question:** "Will `ASSET` trade above `Kᵢ` at `T`?"
 - **Schedule:** daily ladders settle at 16:00 UTC. Weekly ladders settle on Fridays at 16:00 UTC. A ladder planned less than 10 minutes before a close settles at the following close. The pm-AMM requires more than 300 seconds between a market's creation and its end time, and the extra lead absorbs network delay.
-- **Reference pool:** the asset's USD-quoted pool with the deepest liquidity, chosen when the ladder opens and named in its rules.
+- **Reference pool:** the asset's deepest trusted pool quoted in USDC or USDT (section 4.3), chosen when the ladder opens and named in its rules.
+- **Cross-check source:** the asset's Pyth USD feed, named in its rules when one exists.
 - **Settlement value:** `V = TWAP(reference pool, [T − 5 min, T))` (section 4.1).
 
 ### 3.2 Launch ladder
 - **Question:** "Will `TOKEN`'s FDV be above `Kᵢ` one day after launch?"
 - **Eligibility:** the launch time `T₀` must be publicly announced before the ladder opens.
 - **Settlement time:** `T` = 16:00 UTC on the calendar day after `T₀`.
-- **Settlement value:** `V = TWAP(top pool, [T − 30 min, T)) × S_total` (section 4.2).
-- **Not launched by `T`:** if the token has no tradable pool at `T`, every rung resolves NO. This is stated in the rules before trading opens.
+- **Reference pool:** the token's deepest trusted pool quoted in USDC, USDT or SOL (section 4.3), chosen at `T`.
+- **Settlement value:** `V = TWAP(reference pool, [T − 30 min, T)) × S_total` (section 4.2).
+- **Not launched by `T`:** if the token has no trusted pool created before `T`, every rung resolves NO. This is stated in the rules before trading opens.
 
 ## 4. Settlement
 
@@ -63,15 +65,23 @@ Inputs: a pool, a window `[A, B)` whose length is a whole number of minutes, and
 
 ### 4.3 Guards and fallbacks
 
+Every price used to settle names its pool or feed, has a timestamp for each input, and can be recomputed by anyone. A price without these (for example an API's opaque "token price") is never used.
+
+**Trusted pool:** a pool pairing the token with USDC or USDT, or, for launch ladders, with SOL. A pool's liquidity is valued from both of its sides, so a pool against an unknown token can report any liquidity it likes; only pools against these assets are considered.
+
+**Backup pool:** the deepest trusted pool other than the reference pool with liquidity of at least $50,000. Its value is its TWAP over the same window, computed as in section 4.1.
+
+**Cross-check (price ladders):** the mean of the ladder's Pyth feed prices at the end of each grid minute (`mₖ + 60 s`). If the ladder has no Pyth feed, or Pyth is unavailable, the backup pool's TWAP is used. If neither is available, the cross-check is skipped and the evidence says so. A cross-check never compares a source with itself.
+
 | Condition at `T` | Action |
 |---|---|
 | Token not launched (launch ladder) | Resolve every rung NO. |
-| Pool liquidity below $50,000, or unknown | Use the aggregated on-chain token price instead of the single pool, and record the fallback. If no aggregated price is available, retry every 5 minutes for up to 60 minutes, then escalate to manual review. |
-| TWAP invalid (coverage below 50%) or candles unavailable | Retry every 5 minutes for up to 60 minutes, then use the aggregated token price. If that is also unavailable, escalate to manual review with published reasoning. |
-| Independent cross-check differs by more than 0.5% (price ladders) | Wait 10 minutes and refetch. If the difference remains, escalate to manual review before resolving. |
+| Reference pool liquidity below $50,000, or unknown | Use the backup pool's TWAP and record the fallback. If there is no valid backup TWAP, retry every 5 minutes for up to 60 minutes, then escalate to manual review. |
+| Reference TWAP invalid (coverage below 50%) or candles unavailable | Retry every 5 minutes for up to 60 minutes, then use the backup pool's TWAP. If that is also unavailable, escalate to manual review with published reasoning. |
+| Cross-check differs by more than 0.5% (price ladders) | Wait 10 minutes and refetch. If the difference remains, escalate to manual review before resolving. |
 | Total supply unavailable (launch ladder) | Escalate to manual review. |
 
-Checks run in the order above. Retries are counted from `T`.
+Checks run in the order above. Retries are counted from `T`. Liquidity is read when settlement runs.
 
 ### 4.4 Resolution
 
@@ -168,9 +178,9 @@ Every settlement stores:
   "ruleVersion": "price-1",
   "settleTime": "2026-12-11T16:00:00Z",
   "value": { "usd": 150.42, "method": "twap-5m", "coverage": 1.0 },
-  "inputs": { "pool": "…", "candles": [], "totalSupply": null, "poolLiquidityUsd": 0 },
+  "inputs": { "pool": "…", "candles": [], "backupPool": "…", "totalSupply": null, "poolLiquidityUsd": 0 },
   "sources": [{ "endpoint": "…", "params": {}, "fetchedAt": "…" }],
-  "checks": { "crossCheckDiffPct": 0.08, "fallback": null, "manualReview": false },
+  "checks": { "crossCheckSource": "pyth", "crossCheckDiffPct": 0.08, "fallback": null, "manualReview": false },
   "rungs": [{ "strike": 149, "outcome": "YES", "signature": "…" }]
 }
 ```
@@ -183,8 +193,8 @@ Each case is a required unit test.
 |---|---|---|
 | 1 | `V` exactly equals a strike | That rung resolves NO |
 | 2 | Some minutes in the window have no trades | Carry forward the last close; TWAP valid while coverage ≥ 50% |
-| 3 | Coverage below 50% | Retry, then aggregated price, then manual review |
-| 4 | Top pool below $50,000 liquidity | Aggregated token price, recorded as a fallback |
+| 3 | Coverage below 50% | Retry, then backup pool TWAP, then manual review |
+| 4 | Reference pool below $50,000 liquidity | Backup pool TWAP, recorded as a fallback |
 | 5 | Token not launched by `T` | Every rung NO |
 | 6 | Cross-check differs by more than 0.5% | Refetch after 10 minutes; flag for review |
 | 7 | Settlement job restarts midway | Already-resolved rungs are skipped; no double resolution |
@@ -192,3 +202,5 @@ Each case is a required unit test.
 | 9 | Launch is postponed after the ladder opens | The published rule applies: NO if not launched by `T` |
 | 10 | Rung prices out of order | Distribution hidden; warning shown |
 | 11 | Model probability outside `[0.02, 0.98]` | Clamped before conversion to basis points |
+| 12 | Settled from the backup pool, and the backup pool is the only cross-check | Cross-check skipped and recorded; never compared with itself |
+| 13 | A pool against an untrusted token reports the most liquidity | Ignored; only trusted pools are considered |

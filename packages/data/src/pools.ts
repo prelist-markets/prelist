@@ -1,6 +1,6 @@
 import Coingecko from "@coingecko/coingecko-typescript";
 import type { DataClient, Fetched } from "./client";
-import { addressFromId, NETWORK, USD_STABLECOIN_MINTS, WRAPPED_SOL_MINT } from "./network";
+import { addressFromId, NETWORK } from "./network";
 import { parseIsoSeconds, parseUsd } from "./parse";
 
 export interface PoolSnapshot {
@@ -80,33 +80,4 @@ export async function tokenPools(
       throw err;
     }
   });
-}
-
-/**
- * Deepest pool pairing `token` with a trusted counter-token. Price ladders
- * need a USD stablecoin (market rules 3.1); launch ladders also accept SOL.
- * Liquidity is valued by CoinGecko from both sides, so a pool against an
- * unknown token can claim billions (spoofed "MONERO / SOL" pools do); only
- * counter-tokens with real prices are trusted.
- */
-export function pickReferencePool(
-  pools: readonly PoolSnapshot[],
-  token: string,
-  quote: "usd" | "usd-or-sol",
-): PoolSnapshot | null {
-  let best: PoolSnapshot | null = null;
-  for (const pool of pools) {
-    const other =
-      pool.baseToken === token
-        ? pool.quoteToken
-        : pool.quoteToken === token
-          ? pool.baseToken
-          : null;
-    if (other === null || pool.liquidityUsd === null) continue;
-    const trusted =
-      USD_STABLECOIN_MINTS.has(other) || (quote === "usd-or-sol" && other === WRAPPED_SOL_MINT);
-    if (!trusted) continue;
-    if (best === null || pool.liquidityUsd > (best.liquidityUsd as number)) best = pool;
-  }
-  return best;
 }
