@@ -1,0 +1,28 @@
+{
+  "name": "@prelist/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "generate": "drizzle-kit generate",
+    "migrate": "drizzle-kit migrate"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@prelist/config": "workspace:*",
+    "@types/node": "^24",
+    "drizzle-kit": "0.31.11",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.2",
+    "drizzle-orm": "0.45.4"
+  }
+}

@@ -79,16 +79,24 @@ Typed CoinGecko client built on the official SDK:
 Retries and rate-limit backoff come from the SDK. Reference pools must pair the token with a USD stablecoin (or SOL, for launches), because CoinGecko values pools against unknown tokens at face value and spoofed pools can claim billions in liquidity. Each response used for settlement is stored with its endpoint, parameters and fetch time.
 
 ### db
-Drizzle ORM schema and migrations for Neon Postgres.
+Drizzle ORM schema and SQL migrations for Neon Postgres, queried over Neon's HTTP driver from both the keeper and the web app.
 
 ```
-ladders   id, kind, title, asset, token_mint, reference_pool, settle_time,
-          rule_version, status, created_at
-rungs     id, ladder_id, index, strike_usd, market_address, market_id,
-          initial_price_bps, liquidity_usdc, outcome, resolve_signature
-snapshots id, ladder_id, taken_at, value_usd, source
-evidence  id, ladder_id, payload, created_at
+ladders       id, kind, title, asset_symbol, token_mint, reference_pool, pyth_feed_id,
+              settle_time, rule_version, status, model, next_check_at, cross_check_waited
+rungs         id, ladder_id, index, strike_usd, initial_price_bps, liquidity_usdc,
+              market_address, market_id, create_signature, outcome, resolve_signature
+snapshots     id, ladder_id, taken_at, value_usd, source, rung_yes_prices
+pyth_samples  id, ladder_id, sample_time, feed_id, account, price_usd, conf_usd,
+              publish_time, posted_slot
+evidence      id, ladder_id, payload, created_at
 ```
+
+- **Ladder status:** `creating` → `open` → `settling` → `settled`, or `review` when the rules escalate.
+- **No transactions:** the HTTP driver has none, so every write is one statement and safe to repeat. Rungs are recorded one at a time as they are created on chain, a rung's outcome is written only once, and evidence is stored before a ladder is marked settled. A restarted job picks up where it stopped.
+- **Constraints in the database:** starting prices within 100–9,900 bps, a price ladder must name its reference pool, and a rung's outcome and resolve signature are set together.
+- **Pyth samples** are stored because an on-chain Pyth account holds only its latest price.
+- Tests run the real migrations against in-memory Postgres (PGlite).
 
 ## Apps
 
