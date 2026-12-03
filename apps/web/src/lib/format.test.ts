@@ -4,6 +4,8 @@ import {
   formatOdds,
   formatPercent,
   formatRatio,
+  formatSettlementValue,
+  formatShares,
   formatStrike,
   formatTokenAmount,
   formatTokenPrice,
@@ -166,5 +168,24 @@ describe("plainDecimal", () => {
     expect(plainDecimal(1.52e21)).toBe("1520000000000000000000");
     expect(plainDecimal(-67.5057)).toBe("-67.5057");
     expect(plainDecimal(-0)).toBe("0");
+  });
+});
+
+describe("formatShares", () => {
+  it("shows two decimals and never abbreviates", () => {
+    expect(formatShares(32.538216)).toBe("32.54");
+    expect(formatShares(12_345.6)).toBe("12,345.60");
+    expect(formatShares(0.004)).toBe("<0.01");
+    expect(formatShares(0)).toBe("0.00");
+    expect(formatShares(null)).toBe("--");
+  });
+});
+
+describe("formatSettlementValue", () => {
+  it("keeps enough digits to compare with a strike", () => {
+    expect(formatSettlementValue(67.50574860642608)).toBe("$67.5057");
+    expect(formatSettlementValue(69.126)).toBe("$69.1260");
+    expect(formatSettlementValue(0.41234567)).toBe("$0.412346");
+    expect(formatSettlementValue(0.00001182345)).toBe("$0.0₄118235");
   });
 });

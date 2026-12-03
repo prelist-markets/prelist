@@ -1,7 +1,13 @@
 import type { BorshInstructionCoder } from "@anchor-lang/core";
 import { PROTOCOL_DAO } from "@pm-amm/sdk";
 import { phi, phiInverse } from "@prelist/core";
-import { ComputeBudgetProgram, Connection, Keypair, PublicKey } from "@solana/web3.js";
+import {
+  ComputeBudgetProgram,
+  Connection,
+  Keypair,
+  PublicKey,
+  VersionedTransaction,
+} from "@solana/web3.js";
 import { describe, expect, it } from "vitest";
 import { createChainContext } from "./client";
 import { createRungInstructions, resolveRungInstructions, swapInstructions } from "./instructions";
@@ -9,6 +15,7 @@ import { type MarketState, marginalYesPrice } from "./market";
 import { formatUsd, rungName } from "./names";
 import { DEVNET } from "./network";
 import { minimumOutput } from "./quote";
+import { unsignedTransaction } from "./transaction";
 
 // Unreachable endpoint: these tests build instructions offline and never hit the network.
 const context = createChainContext(new Connection("http://127.0.0.1:9"), DEVNET);
@@ -181,5 +188,30 @@ describe("minimumOutput", () => {
   it("rejects invalid tolerances", () => {
     expect(() => minimumOutput({ output: 1n }, -1)).toThrow(RangeError);
     expect(() => minimumOutput({ output: 1n }, 1.5)).toThrow(RangeError);
+  });
+});
+
+describe("unsignedTransaction", () => {
+  it("builds a v0 transaction the trader pays for and still has to sign", async () => {
+    const trader = Keypair.generate().publicKey;
+    const instructions = await swapInstructions(context, {
+      trader,
+      market: Keypair.generate().publicKey,
+      marketAuthority: authority,
+      yesMint: Keypair.generate().publicKey,
+      noMint: Keypair.generate().publicKey,
+      direction: "usdcToNo",
+      amountIn: 10_000_000n,
+      minOutput: 46_420_000n,
+    });
+    const blockhash = Keypair.generate().publicKey.toBase58();
+    const decoded = VersionedTransaction.deserialize(
+      Buffer.from(unsignedTransaction(trader, instructions, blockhash), "base64"),
+    );
+    expect(decoded.version).toBe(0);
+    expect(decoded.message.staticAccountKeys[0]?.equals(trader)).toBe(true);
+    expect(decoded.message.recentBlockhash).toBe(blockhash);
+    expect(decoded.message.compiledInstructions).toHaveLength(instructions.length);
+    expect(decoded.signatures.every((s) => s.every((byte) => byte === 0))).toBe(true);
   });
 });

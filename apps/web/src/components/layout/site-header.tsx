@@ -1,7 +1,7 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 import { Logo } from "@/components/brand/logo";
-import { MainNav } from "./main-nav";
+import { MainNav, NavLinks } from "./main-nav";
 import { ThemeToggle } from "./theme-toggle";
 
 /** `wallet` is the connect button or the connected balance, supplied by the wallet layer. */
@@ -12,7 +12,9 @@ function SiteHeader({ wallet }: { wallet?: ReactNode }) {
         <Link href="/" aria-label="Prelist home" className="text-foreground no-underline">
           <Logo />
         </Link>
-        <MainNav />
+        <Suspense fallback={<NavLinks pathname={null} />}>
+          <MainNav />
+        </Suspense>
       </div>
       <div className="flex items-center gap-2">
         <span className="rounded-full border border-line px-2.5 py-1.5 text-muted-foreground text-xs">

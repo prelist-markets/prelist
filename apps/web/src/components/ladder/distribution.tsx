@@ -1,0 +1,58 @@
+import type { PriceRange } from "@prelist/core";
+import { formatChance, formatStrike } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+function rangeLabel(range: PriceRange): string {
+  if (range.lower === null) return `< ${formatStrike(range.upper)}`;
+  if (range.upper === null) return `> ${formatStrike(range.lower)}`;
+  return `${formatStrike(range.lower)}–${formatStrike(range.upper).replace("$", "")}`;
+}
+
+export function rangeContains(range: PriceRange, value: number): boolean {
+  return (
+    (range.lower === null || value > range.lower) && (range.upper === null || value <= range.upper)
+  );
+}
+
+/** Chance of each price range, from neighbouring rung prices (market rules 6.1). */
+export function Distribution({ ranges, spot }: { ranges: PriceRange[]; spot: number | null }) {
+  const peak = Math.max(...ranges.map((r) => r.probability), 0.0001);
+  const columns = { gridTemplateColumns: `repeat(${ranges.length}, minmax(0, 1fr))` };
+  return (
+    <div className="overflow-x-auto">
+      <figure className="m-0 flex min-w-[560px] flex-col">
+        <div className="grid h-44 items-end gap-2" style={columns}>
+          {ranges.map((range) => {
+            const current = spot !== null && rangeContains(range, spot);
+            return (
+              <div key={rangeLabel(range)} className="flex h-full flex-col justify-end gap-1.5">
+                <span
+                  className={cn(
+                    "num text-center text-[13px]",
+                    current ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {formatChance(range.probability)}
+                </span>
+                <span
+                  className={cn(
+                    "block rounded-t-[3px] bg-yes transition-[height] duration-500 ease-out-expo",
+                    current ? "opacity-100" : "opacity-40",
+                  )}
+                  style={{ height: `${Math.max(2, (range.probability / peak) * 132)}px` }}
+                />
+              </div>
+            );
+          })}
+        </div>
+        <figcaption className="grid gap-2 border-line-strong border-t pt-2" style={columns}>
+          {ranges.map((range) => (
+            <span key={rangeLabel(range)} className="num text-center text-muted-foreground text-xs">
+              {rangeLabel(range)}
+            </span>
+          ))}
+        </figcaption>
+      </figure>
+    </div>
+  );
+}

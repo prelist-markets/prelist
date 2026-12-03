@@ -1,0 +1,337 @@
+"use client";
+
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Check } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AmountField } from "@/components/ui/amount-field";
+import { Button } from "@/components/ui/button";
+import { Notice, Skeleton } from "@/components/ui/notice";
+import { Num } from "@/components/ui/num";
+import { Panel } from "@/components/ui/panel";
+import { Row } from "@/components/ui/stat";
+import { useTrader } from "@/components/wallet/trader";
+import { formatOdds, formatPercent, formatShares, formatStrike, formatUsd } from "@/lib/format";
+import {
+  type ApiError,
+  fromRaw,
+  type Quote,
+  type QuoteRequest,
+  type RungView,
+  SLIPPAGE_BPS,
+  type TradeSide,
+  type TradeTransaction,
+  toRawUsdc,
+} from "@/lib/ladder";
+import { explorerTx, shortAddress } from "@/lib/time";
+import { cn } from "@/lib/utils";
+import { useNow } from "./use-now";
+
+const PRESETS = ["10", "25", "100"] as const;
+const QUOTE_REFRESH_MS = 10_000;
+
+class ApiFailure extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const json = (await response.json().catch(() => null)) as T | ApiError | null;
+  if (!response.ok || !json) {
+    const error = (json as ApiError | null)?.error;
+    throw new ApiFailure(error?.code ?? "unavailable", error?.message ?? "Try again shortly.");
+  }
+  return json as T;
+}
+
+/** pm-AMM custom errors surface in wallet errors as hex codes or names. */
+function explainSendError(error: unknown): { slippage: boolean; message: string } {
+  const text = error instanceof Error ? error.message : String(error);
+  if (/0x1777|slippage/i.test(text)) {
+    return { slippage: true, message: "The price moved past your 1% limit before it filled." };
+  }
+  if (/0x1776|insufficient.*balance|insufficient funds/i.test(text)) {
+    return { slippage: false, message: "Not enough test USDC or SOL in this wallet." };
+  }
+  if (/reject|denied|cancel/i.test(text)) {
+    return { slippage: false, message: "You cancelled the request in your wallet." };
+  }
+  if (/0x1772|expired/i.test(text)) {
+    return { slippage: false, message: "Trading closed before the trade landed." };
+  }
+  return { slippage: false, message: "The trade didn't go through. Nothing was spent." };
+}
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return debounced;
+}
+
+type Fill = { signature: string; shares: number; minShares: number; paid: number };
+
+export function TradePanel({
+  ladderId,
+  asset,
+  rung,
+  yesPrice,
+  side,
+  onSideChange,
+}: {
+  ladderId: string;
+  asset: string;
+  rung: RungView;
+  yesPrice: number;
+  side: TradeSide;
+  onSideChange: (side: TradeSide) => void;
+}) {
+  const trader = useTrader();
+  const [amount, setAmount] = useState("10");
+  const [fill, setFill] = useState<Fill | null>(null);
+  const debouncedAmount = useDebounced(amount, 350);
+  const valid = toRawUsdc(debouncedAmount) !== null;
+  const now = useNow(Date.now());
+
+  const request: QuoteRequest = {
+    ladderId,
+    rungIndex: rung.index,
+    side,
+    amount: debouncedAmount,
+    ...(trader ? { trader: trader.publicKey } : {}),
+  };
+  const quote = useQuery({
+    queryKey: ["quote", request],
+    queryFn: () => post<Quote>("/api/quote", request),
+    enabled: valid,
+    refetchInterval: QUOTE_REFRESH_MS,
+    retry: false,
+  });
+
+  const trade = useMutation({
+    mutationFn: async ({ quote: accepted }: { quote: Quote; key: string }) => {
+      if (!trader) throw new Error("Connect a wallet first.");
+      const built = await post<TradeTransaction>("/api/trade", {
+        ...request,
+        trader: trader.publicKey,
+        minOutput: accepted.minOutput,
+      });
+      const signature = await trader.signAndSend(built.transaction, built);
+      return {
+        signature,
+        shares: fromRaw(accepted.output),
+        minShares: fromRaw(accepted.minOutput),
+        paid: fromRaw(accepted.amountIn),
+      };
+    },
+    onSuccess: setFill,
+    // A slippage failure means the price moved: fetch a fresh quote right away.
+    onError: () => void quote.refetch(),
+  });
+
+  // A finished trade belongs to the rung and side it was made on.
+  const selectionKey = `${rung.index}:${side}`;
+  const [shownKey, setShownKey] = useState(selectionKey);
+  if (shownKey !== selectionKey) {
+    setShownKey(selectionKey);
+    setFill(null);
+  }
+
+  const strike = formatStrike(rung.strike);
+  const sideLabel = side.toUpperCase();
+  const condition =
+    side === "yes" ? `${asset} settles above ${strike}` : `${asset} is at or below ${strike}`;
+
+  if (fill) {
+    return (
+      <Panel aria-label="Trade filled" className="flex flex-col gap-4 border-sel-line p-5">
+        <div className="flex items-center gap-3">
+          <span className="grid size-9 place-items-center rounded-full bg-yes-tint text-yes">
+            <Check aria-hidden className="size-[18px]" strokeWidth={2.4} />
+          </span>
+          <div className="flex flex-col gap-0.5">
+            <p className="m-0 font-semibold text-[17px]">
+              Bought ≈ <Num value={fill.shares}>{formatShares(fill.shares)}</Num> {sideLabel}
+            </p>
+            <p className="m-0 text-muted-foreground text-sm">
+              {asset} {side === "yes" ? "above" : "at or below"} {strike}
+            </p>
+          </div>
+        </div>
+        <dl className="m-0 flex flex-col gap-2.5 text-sm">
+          <Row label="Paid">{formatUsd(fill.paid)}</Row>
+          <Row label="Guaranteed at least">
+            {formatShares(fill.minShares)} {sideLabel}
+          </Row>
+          <Row label="Transaction">
+            <a
+              href={explorerTx(fill.signature)}
+              target="_blank"
+              rel="noopener"
+              className="text-yes"
+            >
+              {shortAddress(fill.signature)}
+            </a>
+          </Row>
+        </dl>
+        <Button variant="secondary" onClick={() => setFill(null)}>
+          New trade
+        </Button>
+      </Panel>
+    );
+  }
+
+  const q = quote.data && !quote.isError ? quote.data : null;
+  const shares = q ? fromRaw(q.output) : null;
+  const sidePrice = side === "yes" ? yesPrice : 1 - yesPrice;
+  // Each rung is its own small pool, so larger trades move the price; show by how much.
+  const impact = q && sidePrice > 0 ? q.averagePrice / sidePrice - 1 : null;
+  const sendError =
+    trade.isError && trade.variables?.key === selectionKey ? explainSendError(trade.error) : null;
+  const quoteError = quote.error instanceof ApiFailure ? quote.error : null;
+  const amountError =
+    !valid && amount.trim() !== ""
+      ? "Enter an amount in USDC, up to 6 decimals."
+      : quoteError && (quoteError.code === "amount" || quoteError.code === "balance")
+        ? quoteError.message
+        : undefined;
+  const busy = trade.isPending;
+
+  return (
+    <Panel aria-label="Trade" className="flex flex-col gap-[18px] p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <p className="m-0 text-muted-foreground text-xs">Rung</p>
+          <p className="m-0 font-semibold text-lg">
+            {asset} above <span className="num">{strike}</span>
+          </p>
+        </div>
+        {q ? (
+          <span className="num pt-0.5 text-muted-foreground text-xs">
+            Quote {Math.max(0, Math.round((now - q.quotedAt) / 1_000))} s old
+          </span>
+        ) : null}
+      </div>
+
+      <fieldset className="m-0 grid min-w-0 grid-cols-2 gap-1 rounded-lg border-0 bg-raised p-1">
+        <legend className="sr-only">Outcome</legend>
+        {(["yes", "no"] as const).map((option) => {
+          const active = option === side;
+          const price = option === "yes" ? yesPrice : 1 - yesPrice;
+          return (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={active}
+              disabled={busy}
+              onClick={() => onSideChange(option)}
+              className={cn(
+                "h-11 rounded-md text-[15px] transition-[background-color,color] duration-150 ease-out",
+                active
+                  ? option === "yes"
+                    ? "bg-yes font-semibold text-yes-ink"
+                    : "bg-no font-semibold text-no-ink"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {option === "yes" ? "Yes" : "No"} <span className="num">{formatOdds(price)}</span>
+            </button>
+          );
+        })}
+      </fieldset>
+
+      <div className="flex flex-col gap-2">
+        <AmountField label="You pay" value={amount} onValueChange={setAmount} error={amountError} />
+        <div className="grid grid-cols-3 gap-1.5">
+          {PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              disabled={busy}
+              onClick={() => setAmount(preset)}
+              className={cn(
+                "num h-10 rounded-md border text-sm transition-[background-color,border-color] duration-150 ease-out",
+                amount === preset
+                  ? "border-sel-line bg-sel"
+                  : "border-line hover:border-line-strong",
+              )}
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {quoteError && !amountError ? <Notice title={quoteError.message} /> : null}
+
+      <dl className="m-0 flex flex-col gap-2.5 text-sm" aria-busy={quote.isFetching}>
+        {q && shares !== null ? (
+          <>
+            <Row label="Average price">{formatOdds(q.averagePrice, "detailed")}</Row>
+            <Row label="Price impact">
+              <span className={impact !== null && impact > 0.05 ? "text-foreground" : undefined}>
+                {formatPercent((impact ?? 0) * 100, { signed: true })}
+              </span>
+            </Row>
+            <Row label="Fee, 2%">{formatUsd(q.feeUsdc)}</Row>
+            <Row label="Shares">
+              {formatShares(shares)} {sideLabel}
+            </Row>
+            <Row label={`Minimum, ${SLIPPAGE_BPS / 100}% slippage`}>
+              {formatShares(fromRaw(q.minOutput))} {sideLabel}
+            </Row>
+            <div className="flex items-baseline justify-between gap-3 border-line border-t pt-3">
+              <dt>Pays if {condition}</dt>
+              <dd className={cn("num m-0 font-medium", side === "yes" ? "text-yes" : "text-no")}>
+                {formatUsd(shares)}
+              </dd>
+            </div>
+          </>
+        ) : valid && !quoteError ? (
+          <>
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-full" />
+          </>
+        ) : null}
+      </dl>
+
+      {sendError ? (
+        <Notice title={sendError.slippage ? "Trade cancelled, nothing spent" : "Trade failed"}>
+          {sendError.message}
+          {sendError.slippage ? " Review the new quote and try again." : null}
+        </Notice>
+      ) : null}
+
+      <Button
+        variant={side}
+        size="lg"
+        disabled={!trader || !q || busy}
+        onClick={() => q && trade.mutate({ quote: q, key: selectionKey })}
+      >
+        {!trader
+          ? "Connect a wallet to buy"
+          : busy
+            ? "Approve in your wallet…"
+            : q && shares !== null
+              ? `Buy ${formatShares(shares)} ${sideLabel} for ${formatUsd(fromRaw(q.amountIn))}`
+              : `Buy ${sideLabel}`}
+      </Button>
+      <p className="m-0 text-muted-foreground text-xs leading-normal">
+        The quote is simulated on-chain. If the fill would be more than 1% worse, the trade cancels
+        and nothing is spent.
+      </p>
+    </Panel>
+  );
+}

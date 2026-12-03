@@ -33,7 +33,7 @@ function OddsButton({
       aria-pressed={pressed}
       data-side={side}
       className={cn(
-        "num h-11 min-w-20 rounded-md border px-3 text-[15px] transition-[border-color,background-color] duration-150 ease-out",
+        "num h-11 min-w-16 rounded-md border px-2.5 sm:min-w-20 sm:px-3 text-[15px] transition-[border-color,background-color] duration-150 ease-out",
         side === "yes"
           ? "bg-yes-tint text-yes hover:border-yes/50"
           : "bg-no-tint text-no hover:border-no/50",

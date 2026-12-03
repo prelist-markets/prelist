@@ -237,6 +237,30 @@ export function formatStrike(
   return `$${trimZeros(fixed(abs, 8))}`;
 }
 
+/**
+ * A settlement value V. Shown with more precision than strikes, so a value just above a strike
+ * ($67.5057 against $67.50) reads as above it.
+ */
+export function formatSettlementValue(value: number | null | undefined): string {
+  if (isMissing(value)) return MISSING;
+  const abs = Math.abs(value);
+  if (abs >= 1) return `$${withCommas(fixed(abs, 4))}`;
+  if (abs > 0 && leadingZeros(abs) >= 3) return `$${zeroSubscript(abs, 6)}`;
+  return `$${fixed(abs, Math.min(10, leadingZeros(abs) + 6))}`;
+}
+
+/**
+ * Rung shares (YES or NO tokens, 6 decimals, each paying at most 1 USDC): always two decimals
+ * with separators, never abbreviated, because they appear in order entry and fills.
+ */
+export function formatShares(value: number | null | undefined): string {
+  if (isMissing(value)) return MISSING;
+  const abs = Math.abs(value);
+  const text = fixed(abs, 2);
+  if (isZeroText(text)) return abs === 0 ? "0.00" : "<0.01";
+  return (value < 0 ? MINUS : "") + withCommas(text);
+}
+
 /** Full-precision plain decimal for copy, export and screen readers. Never scientific notation. */
 export function plainDecimal(value: number | null | undefined): string {
   if (isMissing(value)) return "";

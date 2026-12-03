@@ -1,0 +1,20 @@
+import "server-only";
+import { z } from "zod";
+
+const schema = z.object({
+  DATABASE_URL: z.string().min(1),
+  SOLANA_RPC_URL: z.url().default("https://api.devnet.solana.com"),
+  /** Only markets created by this key are shown, so nobody can slip a market into a ladder. */
+  PRELIST_KEEPER_PUBKEY: z.string().default("9xSUHNMwVbe84oDketHX3vNDfS8htQvyk4pdbJECWBqa"),
+});
+
+let parsed: z.infer<typeof schema> | null = null;
+
+/** Read on first use, not at import, so builds don't need runtime secrets. */
+export function env() {
+  if (!parsed) {
+    const set = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== ""));
+    parsed = schema.parse(set);
+  }
+  return parsed;
+}

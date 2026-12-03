@@ -12,16 +12,16 @@ const LINKS = [
 ] as const;
 
 function isActive(pathname: string, href: string) {
-  if (href === "/") return pathname === "/" || pathname.startsWith("/ladders");
+  if (href === "/") return pathname === "/" || pathname.startsWith("/l/");
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function MainNav() {
-  const pathname = usePathname();
+/** Static links; also the prerendered fallback while the current path streams in. */
+export function NavLinks({ pathname }: { pathname: string | null }) {
   return (
     <nav aria-label="Main" className="flex flex-wrap gap-0.5">
       {LINKS.map(({ href, label }) => {
-        const active = isActive(pathname, href);
+        const active = pathname !== null && isActive(pathname, href);
         return (
           <Link
             key={href}
@@ -42,4 +42,6 @@ function MainNav() {
   );
 }
 
-export { MainNav };
+export function MainNav() {
+  return <NavLinks pathname={usePathname()} />;
+}

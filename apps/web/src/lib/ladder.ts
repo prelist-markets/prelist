@@ -1,0 +1,114 @@
+// Shapes shared by the server routes and the browser. Plain JSON: numbers, strings, no bigint.
+
+export type LadderStatus = "creating" | "open" | "settling" | "settled" | "review";
+export type Outcome = "YES" | "NO";
+export type TradeSide = "yes" | "no";
+
+export interface RungView {
+  index: number;
+  strike: number;
+  initialPrice: number;
+  liquidityUsdc: number;
+  market: string;
+  outcome: Outcome | null;
+  resolveSignature: string | null;
+}
+
+export interface LadderView {
+  id: string;
+  kind: "price" | "launch";
+  title: string;
+  assetSymbol: string;
+  tokenMint: string;
+  referencePool: string | null;
+  hasPythFeed: boolean;
+  /** ISO time; trading stops and the settlement window ends here. */
+  settleTime: string;
+  ruleVersion: number;
+  status: LadderStatus;
+  reviewReason: string | null;
+  /** Settlement value V, once decided. */
+  settlementValue: number | null;
+  /** Rungs in ascending strike order. */
+  rungs: RungView[];
+}
+
+export interface LiveRung {
+  index: number;
+  /** Marginal YES price before fees; null once trading has closed and before resolution. */
+  yesPrice: number | null;
+  winner: Outcome | null;
+}
+
+export interface LiveState {
+  /** Server time of the read, unix ms. */
+  at: number;
+  rungs: LiveRung[];
+  spot: { priceUsd: number; fetchedAt: string } | null;
+}
+
+export interface LiveResponse {
+  status: LadderStatus;
+  settlementValue: number | null;
+  live: LiveState;
+}
+
+export interface QuoteRequest {
+  ladderId: string;
+  rungIndex: number;
+  side: TradeSide;
+  /** Human USDC, up to 6 decimals, as typed. */
+  amount: string;
+  /** Connected wallet; quotes simulate as the keeper until one is connected. */
+  trader?: string;
+}
+
+export interface Quote {
+  amountIn: string;
+  /** Raw 6-decimal token amounts as strings. */
+  output: string;
+  minOutput: string;
+  slippageBps: number;
+  feeUsdc: number;
+  /** USDC per share after the fee. */
+  averagePrice: number;
+  quotedAt: number;
+}
+
+export interface TradeRequest extends QuoteRequest {
+  trader: string;
+  minOutput: string;
+}
+
+export interface TradeTransaction {
+  /** Unsigned v0 transaction, base64. */
+  transaction: string;
+  blockhash: string;
+  lastValidBlockHeight: number;
+}
+
+export interface ApiError {
+  error: { code: string; message: string };
+}
+
+export const SLIPPAGE_BPS = 100;
+export const USDC_DECIMALS = 6;
+
+/** Trading stops this long before the close so a signed trade can't land after it. */
+export const CLOSE_BUFFER_MS = 15_000;
+
+export function isTradable(ladder: LadderView, now: number): boolean {
+  return ladder.status === "open" && now < Date.parse(ladder.settleTime) - CLOSE_BUFFER_MS;
+}
+
+/** Human USDC string to raw base units; null for anything that isn't a plain positive amount. */
+export function toRawUsdc(amount: string): bigint | null {
+  const match = /^(\d{1,9})(?:\.(\d{0,6}))?$/.exec(amount.trim());
+  if (!match) return null;
+  const raw = BigInt(match[1] ?? "0") * 1_000_000n + BigInt((match[2] ?? "").padEnd(6, "0"));
+  return raw > 0n ? raw : null;
+}
+
+export function fromRaw(raw: string | bigint): number {
+  return Number(raw) / 10 ** USDC_DECIMALS;
+}
