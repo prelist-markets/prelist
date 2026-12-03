@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { CU, PROTOCOL_DAO, randomU48, type SwapDirection } from "@pm-amm/sdk";
 import {
   createAssociatedTokenAccountIdempotentInstruction,
@@ -17,6 +18,21 @@ export interface CreateRungInput {
   liquidity: bigint;
   /** Optional priority fee in micro-lamports per compute unit. */
   priorityFee?: number;
+  /**
+   * Market id (u48). Pass `rungMarketId` so a retry after a crash targets the
+   * same market instead of creating a duplicate; random when omitted.
+   */
+  marketId?: number;
+}
+
+/**
+ * Deterministic market id for a ladder's rung: the first 6 bytes of
+ * SHA-256("prelist:<ladderId>:<index>"). Collisions with other markets are
+ * about 1 in 2^48.
+ */
+export function rungMarketId(ladderId: string, index: number): number {
+  const digest = createHash("sha256").update(`prelist:${ladderId}:${index}`).digest();
+  return digest.readUIntBE(0, 6);
 }
 
 export interface CreateRungResult {
@@ -36,7 +52,10 @@ export async function createRungInstructions(
   if (input.liquidity <= 0n) throw new RangeError("liquidity must be positive");
 
   const { pmAmm, network } = context;
-  const marketId = randomU48();
+  const marketId = input.marketId ?? randomU48();
+  if (!Number.isSafeInteger(marketId) || marketId < 0 || marketId >= 2 ** 48) {
+    throw new RangeError(`market id ${marketId} is not a u48`);
+  }
   const market = pmAmm.marketPda(marketId);
   const collateralAccount = getAssociatedTokenAddressSync(network.collateralMint, input.authority);
 

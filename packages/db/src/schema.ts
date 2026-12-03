@@ -64,6 +64,13 @@ export const ladders = pgTable(
     nextCheckAt: timestamp("next_check_at", { withTimezone: true }),
     /** The cross-check already waited once, so the next mismatch escalates (market rules 4.3). */
     crossCheckWaited: boolean("cross_check_waited").notNull().default(false),
+    /** Why the rules escalated to manual review, published on the ladder page. */
+    reviewReason: text("review_reason"),
+    /**
+     * The settlement decision and evidence draft, saved once before any rung
+     * is resolved, so a restarted job resolves every rung against the same value.
+     */
+    settlement: jsonb("settlement").$type<Record<string, unknown>>(),
     ...timestamps,
   },
   (t) => [

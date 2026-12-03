@@ -189,8 +189,11 @@ describe("settlement", () => {
 
   it("stops automatic settlement once escalated to review", async () => {
     const ladder = await openLadderWithRungs();
-    await escalateToReview(db, ladder.id);
-    expect((await getLadder(db, ladder.id))?.status).toBe("review");
+    await escalateToReview(db, ladder.id, "cross-check-mismatch");
+    expect(await getLadder(db, ladder.id)).toMatchObject({
+      status: "review",
+      reviewReason: "cross-check-mismatch",
+    });
     expect(await dueForSettlement(db, new Date(SETTLE.getTime() + 3_600_000))).toHaveLength(0);
     await scheduleSettlementCheck(db, ladder.id, SETTLE);
     expect((await getLadder(db, ladder.id))?.status).toBe("review");

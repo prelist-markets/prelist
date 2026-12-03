@@ -42,6 +42,19 @@ export function listLadders(db: Db, statuses: Ladder["status"][]): Promise<Ladde
     .orderBy(asc(ladders.settleTime));
 }
 
+/** The ladder for a token and close, if one exists in any state. */
+export async function findLadder(
+  db: Db,
+  tokenMint: string,
+  settleTime: Date,
+): Promise<Ladder | null> {
+  const [row] = await db
+    .select()
+    .from(ladders)
+    .where(and(eq(ladders.tokenMint, tokenMint), eq(ladders.settleTime, settleTime)));
+  return row ?? null;
+}
+
 /** Rungs are created one transaction at a time; a restart resumes ladders still "creating". */
 export function laddersBeingCreated(db: Db): Promise<Ladder[]> {
   return listLadders(db, ["creating"]);
@@ -157,12 +170,35 @@ export async function finishSettlement(
     .where(eq(ladders.id, ladderId));
 }
 
-/** The rules escalated: stop automatic settlement until a person decides. */
-export async function escalateToReview(db: Db, ladderId: string): Promise<void> {
+/**
+ * Saves the settlement decision once. Returns what is stored, which is the
+ * earlier decision if one was already saved.
+ */
+export async function saveSettlement(
+  db: Db,
+  ladderId: string,
+  settlement: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
   await db
     .update(ladders)
-    .set({ status: "review", nextCheckAt: null })
-    .where(and(eq(ladders.id, ladderId), inArray(ladders.status, ["open", "settling"])));
+    .set({ settlement })
+    .where(and(eq(ladders.id, ladderId), isNull(ladders.settlement)));
+  const [row] = await db
+    .select({ settlement: ladders.settlement })
+    .from(ladders)
+    .where(eq(ladders.id, ladderId));
+  if (!row?.settlement) throw new Error(`ladder ${ladderId} not found`);
+  return row.settlement;
+}
+
+/** The rules escalated: stop automatic settlement until a person decides. */
+export async function escalateToReview(db: Db, ladderId: string, reason: string): Promise<void> {
+  await db
+    .update(ladders)
+    .set({ status: "review", nextCheckAt: null, reviewReason: reason })
+    .where(
+      and(eq(ladders.id, ladderId), inArray(ladders.status, ["creating", "open", "settling"])),
+    );
 }
 
 export async function getEvidence(db: Db, ladderId: string): Promise<Evidence | null> {

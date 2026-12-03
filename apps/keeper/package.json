@@ -1,0 +1,31 @@
+{
+  "name": "@prelist/keeper",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx --env-file-if-exists=../../.env.local src/main.ts",
+    "create-ladder": "tsx --env-file-if-exists=../../.env.local scripts/create-ladder.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@prelist/chain": "workspace:*",
+    "@prelist/core": "workspace:*",
+    "@prelist/data": "workspace:*",
+    "@prelist/db": "workspace:*",
+    "@solana/web3.js": "1.99.0",
+    "hono": "4.13.23",
+    "tsx": "4.23.15",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@prelist/config": "workspace:*",
+    "@types/node": "^24",
+    "drizzle-orm": "0.45.4",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

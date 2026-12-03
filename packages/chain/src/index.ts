@@ -5,6 +5,7 @@ export {
   claimInstructions,
   createRungInstructions,
   resolveRungInstructions,
+  rungMarketId,
   type SwapInput,
   swapInstructions,
 } from "./instructions";
@@ -17,5 +18,13 @@ export {
 } from "./market";
 export { formatUsd, rungName } from "./names";
 export { DEVNET, type Network } from "./network";
+export {
+  decodePythPriceUpdate,
+  PYTH_PUSH_ORACLE,
+  PYTH_RECEIVER,
+  type PythPrice,
+  pythPriceAccount,
+  readPythPrice,
+} from "./pyth";
 export { minimumOutput, quoteSwap, type SwapQuote } from "./quote";
 export { ChainError, sendInstructions, toChainError } from "./send";
