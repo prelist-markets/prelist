@@ -37,7 +37,9 @@ export type Config = Omit<z.infer<typeof schema>, "AUTO_LADDER_ASSETS"> & {
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const parsed = schema.parse(env);
+  // An empty line copied from .env.example means "use the default", not "".
+  const set = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== ""));
+  const parsed = schema.parse(set);
   const { AUTO_LADDER_ASSETS, ...rest } = parsed;
   const assets = AUTO_LADDER_ASSETS.split(",")
     .map((entry) => entry.trim())

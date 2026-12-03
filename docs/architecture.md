@@ -101,16 +101,20 @@ evidence      id, ladder_id, payload, created_at
 ## Apps
 
 ### keeper
-A long-running Node.js service.
+A long-running Node.js service. Its jobs talk to three small interfaces (chain, market data, Pyth), so tests run every job end to end against a real Postgres with fakes in place of the network.
 
 | Job | Schedule | Work |
 |---|---|---|
-| create | daily and weekly, plus on request | build strikes and odds, create and fund rungs, store the ladder |
-| snapshot | every 5 minutes | store reference values for charts and audit |
-| settle | every minute | for ladders past `T`: compute `V`, resolve each rung, store evidence |
-| health | every 5 minutes | alert when a ladder stays unresolved 15 minutes after `T` |
+| create | every 5 minutes, plus on request | plan strikes and odds from the reference pool and a week of hourly closes, store the plan, then create and fund each rung; resume ladders left half-built; optionally keep a ladder open for the next daily close |
+| sample | 4 seconds before each minute ends | read Pyth's on-chain price for price ladders whose settlement window contains that minute end |
+| settle | each minute, from second 5 | for ladders past `T`: gather data, apply the rules, then retry, wait, escalate, or resolve every rung and publish evidence |
+| snapshot | every 5 minutes | store each open ladder's reference price and rung YES prices |
 
-A small Hono API exposes health and internal admin endpoints. Jobs are idempotent and safe to rerun.
+- **Repeat-safe creation:** a rung's market id is derived from the ladder id and rung index, so a retry after a crash finds the market it already created instead of making a second one.
+- **One value per ladder:** the settlement decision and evidence draft are saved before any rung is resolved. A rerun after a crash resolves the remaining rungs against that saved value, even if newer data has arrived.
+- **Chain clock:** a resolve rejected as "not expired" is retried 15 seconds later.
+
+A Hono API serves `GET /health` (returns 503 when a ladder is unsettled 15 minutes after `T`, or the database is unreachable) and a token-protected `POST /admin/ladders`.
 
 ### web
 Next.js App Router with React Server Components for public pages, and TanStack Query for live market state on the client.

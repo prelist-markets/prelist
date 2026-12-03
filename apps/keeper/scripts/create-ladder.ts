@@ -9,6 +9,8 @@ import { createPriceLadder } from "../src/jobs/create";
 import { createDeps } from "../src/runtime";
 
 const { values } = parseArgs({
+  // pnpm 11 forwards the "--" separator itself.
+  args: process.argv.slice(2).filter((arg) => arg !== "--"),
   options: {
     symbol: { type: "string", default: "SOL" },
     minutes: { type: "string", default: "60" },
