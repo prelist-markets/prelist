@@ -1,0 +1,25 @@
+{
+  "name": "@prelist/data",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "live": "tsx --env-file-if-exists=../../.env.local scripts/live-check.ts"
+  },
+  "dependencies": {
+    "@coingecko/coingecko-typescript": "9.1.0",
+    "@prelist/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@prelist/config": "workspace:*",
+    "@types/node": "^24",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

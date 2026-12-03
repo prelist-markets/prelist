@@ -76,7 +76,7 @@ Typed CoinGecko client built on the official SDK:
 - new pools
 - tokenized-asset data
 
-It handles caching, retries and rate limits. Each response used for settlement is stored with its endpoint, parameters and fetch time.
+Retries and rate-limit backoff come from the SDK. Reference pools must pair the token with a USD stablecoin (or SOL, for launches), because CoinGecko values pools against unknown tokens at face value and spoofed pools can claim billions in liquidity. Each response used for settlement is stored with its endpoint, parameters and fetch time.
 
 ### db
 Drizzle ORM schema and migrations for Neon Postgres.
