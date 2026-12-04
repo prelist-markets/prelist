@@ -1,4 +1,5 @@
 import {
+  AccountLayout,
   createAssociatedTokenAccountIdempotentInstruction,
   getAssociatedTokenAddressSync,
   TOKEN_PROGRAM_ID,
@@ -29,29 +30,42 @@ export function rungMints(context: ChainContext, market: PublicKey): RungMints {
   return { yes: context.pmAmm.yesMint(market), no: context.pmAmm.noMint(market) };
 }
 
-/** Raw balances of every SPL token the wallet holds, by mint, in one RPC call. Empty accounts are left out. */
+/** getMultipleAccounts takes at most this many addresses per call. */
+const ACCOUNTS_PER_CALL = 100;
+
+/**
+ * Raw balances of the wallet's associated token accounts for the given mints, by mint. Missing
+ * and empty accounts are left out. Deriving the addresses avoids getTokenAccountsByOwner, which
+ * needs an index many RPC providers don't keep for devnet; this works on any node, 100 mints per
+ * call.
+ */
 export async function tokenBalances(
   context: ChainContext,
   owner: PublicKey,
+  mints: PublicKey[],
 ): Promise<Map<string, bigint>> {
-  const { value } = await context.connection.getParsedTokenAccountsByOwner(
-    owner,
-    { programId: TOKEN_PROGRAM_ID },
-    "confirmed",
+  const batches: PublicKey[][] = [];
+  for (let i = 0; i < mints.length; i += ACCOUNTS_PER_CALL) {
+    batches.push(mints.slice(i, i + ACCOUNTS_PER_CALL));
+  }
+  const results = await Promise.all(
+    batches.map((batch) =>
+      context.connection.getMultipleAccountsInfo(
+        batch.map((mint) => getAssociatedTokenAddressSync(mint, owner)),
+        "confirmed",
+      ),
+    ),
   );
   const balances = new Map<string, bigint>();
-  for (const { account } of value) {
-    const info = (account.data as { parsed?: { info?: ParsedTokenInfo } }).parsed?.info;
-    if (!info) continue;
-    const amount = BigInt(info.tokenAmount.amount);
-    if (amount > 0n) balances.set(info.mint, (balances.get(info.mint) ?? 0n) + amount);
-  }
+  results.forEach((accounts, b) => {
+    accounts.forEach((info, j) => {
+      const mint = batches[b]?.[j];
+      if (!info || !mint || !info.owner.equals(TOKEN_PROGRAM_ID)) return;
+      const { amount } = AccountLayout.decode(info.data);
+      if (amount > 0n) balances.set(mint.toBase58(), amount);
+    });
+  });
   return balances;
-}
-
-interface ParsedTokenInfo {
-  mint: string;
-  tokenAmount: { amount: string };
 }
 
 /**

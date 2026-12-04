@@ -102,17 +102,19 @@ function averageCosts(fills: Fill[]): Map<string, number> {
 
 /**
  * A wallet's positions, read from its token accounts on chain, with costs from the trades it made
- * through Prelist. One RPC call for balances plus one batched market read per ladder held.
+ * through Prelist. Balances take one RPC call per 100 outcome mints, plus one market read per
+ * ladder held.
  */
 export const getPortfolio = memo(
   3_000,
   (owner: string) => owner,
   async (owner: string): Promise<Portfolio> => {
-    const [balances, mints, fills] = await Promise.all([
-      tokenBalances(getChain(), new PublicKey(owner)),
-      mintIndex(),
-      fillsFor(getDb(), owner),
-    ]);
+    const [mints, fills] = await Promise.all([mintIndex(), fillsFor(getDb(), owner)]);
+    const balances = await tokenBalances(
+      getChain(),
+      new PublicKey(owner),
+      [...mints.keys()].map((mint) => new PublicKey(mint)),
+    );
 
     const held = new Map<string, Map<string, bigint>>();
     for (const [mint, amount] of balances) {
@@ -220,10 +222,12 @@ export async function buildClaim(input: z.infer<typeof claimRequest>): Promise<C
 
   const trader = new PublicKey(input.trader);
   const context = getChain();
-  const [markets, balances] = await Promise.all([
-    getMarkets(ladder),
-    tokenBalances(context, trader),
-  ]);
+  const markets = await getMarkets(ladder);
+  const balances = await tokenBalances(
+    context,
+    trader,
+    markets.flatMap((market) => (market ? [market.yesMint, market.noMint] : [])),
+  );
   const winning: PublicKey[] = [];
   let payout = 0n;
   for (const market of markets) {
