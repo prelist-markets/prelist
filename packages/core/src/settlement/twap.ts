@@ -71,3 +71,18 @@ export function computeTwap(input: {
     valid: complete && coverage >= RULES.settlement.minCoverage,
   };
 }
+
+/**
+ * A TWAP priced in SOL, in USD: multiplied by the TWAP of SOL's reference pool over the same
+ * window (market rules 4.1). Valid only when both are; coverage is the lower of the two.
+ */
+export function toUsdTwap(twap: TwapResult, solUsd: TwapResult | null): TwapResult {
+  if (!solUsd) return { ...twap, value: null, valid: false };
+  const value = twap.value !== null && solUsd.value !== null ? twap.value * solUsd.value : null;
+  return {
+    value,
+    coverage: Math.min(twap.coverage, solUsd.coverage),
+    minutes: twap.minutes,
+    valid: twap.valid && solUsd.valid && value !== null,
+  };
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RULES } from "../rules";
-import { backupPool, isTrustedPool, referencePool } from "./pools";
+import { backupPool, counterToken, isTrustedPool, referencePool } from "./pools";
 
 const TOKEN = "Token111";
 const [USDC, USDT] = RULES.trustedQuotes.usd;
@@ -52,5 +52,16 @@ describe("trusted pools", () => {
     expect(
       backupPool([pool("ok", TOKEN, USDC as string, 50_000)], TOKEN, "price", "ref")?.address,
     ).toBe("ok");
+  });
+});
+
+describe("counterToken", () => {
+  it("returns the other side of the pool, whichever side the token is on", () => {
+    expect(counterToken(pool("a", TOKEN, USDC as string, 1), TOKEN)).toBe(USDC);
+    expect(counterToken(pool("a", SOL, TOKEN, 1), TOKEN)).toBe(SOL);
+  });
+
+  it("is null when the pool doesn't hold the token", () => {
+    expect(counterToken(pool("a", SOL, USDC as string, 1), TOKEN)).toBeNull();
   });
 });

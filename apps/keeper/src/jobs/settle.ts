@@ -189,6 +189,11 @@ function draftEvidence(
       candles: data.reference?.candles ?? [],
       backupPool: data.backup?.pool ?? null,
       backupCandles: data.backup?.candles ?? [],
+      // Candles are each pool's own rate against its other token (market rules 4.1).
+      referenceQuote: data.reference?.counterToken ?? null,
+      backupQuote: data.backup?.counterToken ?? null,
+      solUsdPool: data.solUsd?.pool ?? null,
+      solUsdCandles: data.solUsd?.candles ?? [],
       poolLiquidityUsd: data.poolLiquidityUsd,
       totalSupply: data.totalSupply ?? null,
       pythSamples: pythSamples.map((s) => ({

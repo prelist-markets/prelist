@@ -3,7 +3,7 @@ import { decideSettlement, type SettlementInput } from "./decide";
 import { fullyDilutedValue, wholeTokenSupply } from "./fdv";
 import { pendingAllNo, pendingResolutions, resolveRung } from "./resolve";
 import { launchSettlement, nextDailySettlement, nextWeeklySettlement } from "./schedule";
-import { type Candle, computeTwap } from "./twap";
+import { type Candle, computeTwap, type TwapResult, toUsdTwap } from "./twap";
 
 // Unix timestamps computed independently with Python's datetime (UTC).
 const WED_1000 = 1_796_205_600; // 2026-12-02 10:00
@@ -329,5 +329,30 @@ describe("decideSettlement", () => {
   it("ignores cross-checks on launch ladders", () => {
     const off = { source: "pyth" as const, priceUsd: 1, isRecheck: true };
     expect(decideSettlement(launch({ crossCheck: off }))).toMatchObject({ type: "resolve" });
+  });
+});
+
+describe("toUsdTwap", () => {
+  const twap = (value: number | null, coverage = 1, valid = true): TwapResult => ({
+    value,
+    coverage,
+    minutes: 30,
+    valid,
+  });
+
+  it("multiplies a SOL-priced TWAP by SOL's USD TWAP and keeps the lower coverage", () => {
+    expect(toUsdTwap(twap(0.0025, 0.9), twap(100, 0.6))).toEqual({
+      value: 0.25,
+      coverage: 0.6,
+      minutes: 30,
+      valid: true,
+    });
+  });
+
+  it("is invalid when either side is invalid or the SOL price is missing", () => {
+    expect(toUsdTwap(twap(0.0025), twap(100, 0.4, false)).valid).toBe(false);
+    expect(toUsdTwap(twap(0.0025, 0.4, false), twap(100)).valid).toBe(false);
+    expect(toUsdTwap(twap(0.0025), null)).toMatchObject({ value: null, valid: false });
+    expect(toUsdTwap(twap(null, 0, false), twap(100))).toMatchObject({ value: null, valid: false });
   });
 });

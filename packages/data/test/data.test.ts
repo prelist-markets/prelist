@@ -63,7 +63,7 @@ describe("minuteCandles", () => {
   // Fixture: five real SOL/USDC minutes, 1796324100 … 1796324340.
   const range = { pool: SOL_USDC, token: SOL, from: 1796324100, to: 1796324400 };
 
-  it("asks for USD prices of our token, gaps skipped, ending at the last minute in range", async () => {
+  it("asks for our token's price in the pool's other token, gaps skipped, up to the range end", async () => {
     const api = fakeApi([[OHLCV, () => fixture("ohlcv-minute")]], LATER);
     const { candles, sources } = await minuteCandles(api.client, range);
 
@@ -71,7 +71,8 @@ describe("minuteCandles", () => {
       1796324100, 1796324160, 1796324220, 1796324280, 1796324340,
     ]);
     const q = api.calls[0]?.searchParams;
-    expect(q?.get("currency")).toBe("usd");
+    // USD mode multiplies the pool's rate by CoinGecko's own price for the other token.
+    expect(q?.get("currency")).toBe("token");
     expect(q?.get("token")).toBe(SOL);
     expect(q?.get("include_empty_intervals")).toBe("false");
     expect(q?.get("aggregate")).toBe("1");
@@ -144,6 +145,7 @@ describe("hourlyCloses", () => {
     const { closes } = await hourlyCloses(api.client, { pool: SOL_USDC, token: SOL, hours: 4 });
     expect(closes).toEqual([104, 103, 102, 101]);
     expect(api.calls[0]?.searchParams.get("include_empty_intervals")).toBe("true");
+    expect(api.calls[0]?.searchParams.get("currency")).toBe("token");
   });
 });
 
@@ -353,23 +355,56 @@ describe("collectSettlementData", () => {
     };
     const launchRequest = { kind: "launch" as const, settleTime: T, token: TOKEN };
 
-    function launchApi(options: { solPoolCreated?: string; tokenRoute?: (url: URL) => unknown }) {
+    function launchApi(options: {
+      solPoolCreated?: string;
+      tokenRoute?: (url: URL) => unknown;
+      solPools?: () => unknown;
+    }) {
       const created = options.solPoolCreated ?? "2026-12-01T00:00:00Z";
       const pools = [
         poolBody({ address: SPOOF, base: TOKEN, quote: "Fake", reserve: "900000000", created }),
         poolBody({ address: SOL_POOL, base: TOKEN, quote: SOL, reserve: "400000", created }),
         poolBody({ address: USD_POOL, base: TOKEN, quote: USDC, reserve: "90000", created }),
       ];
+      // SOL's own pools: the deepest USDC pair prices SOL at 100 USDC.
+      const solPools = [
+        poolBody({
+          address: SOL_USDC_ORCA,
+          base: SOL,
+          quote: USDC as string,
+          reserve: "17000000",
+          created,
+        }),
+        poolBody({
+          address: SOL_USDC,
+          base: SOL,
+          quote: USDC as string,
+          reserve: "10000000",
+          created,
+        }),
+      ];
       return fakeApi(
         [
           [
             OHLCV,
-            (url) =>
-              url.pathname.includes(SOL_POOL)
-                ? candleServer(series(30, 0.25, Array(30).fill(0.25)))(url)
-                : candleServer(series(30, 0.2501, Array(30).fill(0.2501)))(url),
+            (url) => {
+              // 0.0025 SOL a token is $0.25 at $100 a SOL.
+              if (url.pathname.includes(SOL_POOL)) {
+                return candleServer(series(30, 0.0025, Array(30).fill(0.0025)))(url);
+              }
+              if (url.pathname.includes(SOL_USDC_ORCA)) {
+                return candleServer(series(30, 100, Array(30).fill(100)))(url);
+              }
+              return candleServer(series(30, 0.2501, Array(30).fill(0.2501)))(url);
+            },
           ],
-          [/\/tokens\/[^/]+\/pools$/, () => ({ data: pools })],
+          [
+            /\/tokens\/[^/]+\/pools$/,
+            (url) =>
+              url.pathname.includes(`/tokens/${SOL}/`)
+                ? (options.solPools ?? (() => ({ data: solPools })))()
+                : { data: pools },
+          ],
           [/\/tokens\/[^/]+$/, options.tokenRoute ?? tokenBody],
         ],
         now * 1000,
@@ -384,8 +419,26 @@ describe("collectSettlementData", () => {
       expect(data.launched).toBe(true);
       expect(data.totalSupply).toBe(1_000_000_000);
       expect(data.crossCheck).toBeNull();
-      expect(data.twap).toMatchObject({ value: 0.25, valid: true, minutes: 30 });
-      expect(decide(data, now)).toMatchObject({ type: "resolve", value: 250_000_000 });
+      expect(data.reference?.counterToken).toBe(SOL);
+      expect(data.reference?.candles[0]?.close).toBe(0.0025);
+      expect(data.solUsd?.pool).toBe(SOL_USDC_ORCA);
+      expect(data.twap).toMatchObject({ valid: true, minutes: 30, coverage: 1 });
+      expect(data.twap?.value).toBeCloseTo(0.25, 12);
+      expect(data.backupTwap?.value).toBeCloseTo(0.2501, 12);
+      const decision = decide(data, now);
+      expect(decision.type).toBe("resolve");
+      expect(decision.type === "resolve" && decision.value).toBeCloseTo(250_000_000, 3);
+    });
+
+    it("can't value a SOL pool without SOL's own price, so it falls back to the USDC pool", async () => {
+      const api = launchApi({ solPools: () => serverError });
+      const data = await collectSettlementData(api.client, launchRequest);
+      expect(data.solUsd).toBeNull();
+      expect(data.twap).toMatchObject({ value: null, valid: false });
+      expect(data.errors.some((e) => e.startsWith("SOL pools"))).toBe(true);
+      // The reference TWAP is invalid: the rules retry, then use the backup pool.
+      expect(decide(data, now)).toMatchObject({ type: "retry", reason: "low-coverage" });
+      expect(decide(data, T + 3600)).toMatchObject({ type: "resolve", source: "backup-twap" });
     });
 
     it("is not launched when CoinGecko doesn't know the token", async () => {

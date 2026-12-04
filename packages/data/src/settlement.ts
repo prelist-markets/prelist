@@ -3,10 +3,12 @@ import {
   type Candle,
   type CrossCheckSource,
   computeTwap,
+  counterToken,
   type LadderKind,
   RULES,
   referencePool,
   type TwapResult,
+  toUsdTwap,
 } from "@prelist/core";
 import { minuteCandles } from "./candles";
 import type { DataClient, Source } from "./client";
@@ -22,7 +24,11 @@ export type SettlementRequest =
 
 export interface PoolTwap {
   pool: string;
+  /** The pool's other token, which `candles` are priced in; null when unknown. */
+  counterToken: string | null;
+  /** In USD: USDC and USDT count as $1, and a SOL price is converted (market rules 4.1). */
   twap: TwapResult | null;
+  /** Minute closes in the counter token, as published by the pool. */
   candles: Candle[];
 }
 
@@ -38,6 +44,8 @@ export interface SettlementData {
   reference: PoolTwap | null;
   poolLiquidityUsd: number | null;
   backup: PoolTwap | null;
+  /** SOL's reference pool, priced in USDC, when a pool used is priced in SOL. */
+  solUsd: PoolTwap | null;
   twap: TwapResult | null;
   backupTwap: TwapResult | null;
   /** Price ladders: the backup pool as cross-check until a Pyth feed is wired in. */
@@ -66,19 +74,25 @@ export async function collectSettlementData(
     kind === "price" ? RULES.priceLadder.twapWindowSeconds : RULES.launchLadder.twapWindowSeconds;
   const windowStart = settleTime - window;
 
-  const poolTwap = async (pool: string): Promise<PoolTwap> => {
+  /** The pool's TWAP in its counter token, before any conversion to USD. */
+  const poolTwap = async (
+    pool: string,
+    priced: string,
+    counter: string | null,
+  ): Promise<PoolTwap> => {
     const result = await attempt(`candles ${pool}`, errors, () =>
       minuteCandles(client, {
         pool,
-        token,
+        token: priced,
         from: windowStart - RULES.settlement.lookbackSeconds,
         to: settleTime,
       }),
     );
-    if (!result) return { pool, twap: null, candles: [] };
+    if (!result) return { pool, counterToken: counter, twap: null, candles: [] };
     sources.push(...result.sources);
     return {
       pool,
+      counterToken: counter,
       candles: result.candles,
       twap: computeTwap({ windowStart, windowEnd: settleTime, candles: result.candles }),
     };
@@ -89,6 +103,7 @@ export async function collectSettlementData(
   let candidates: PoolSnapshot[] | null;
   let referenceAddress: string | null;
   let referenceLiquidity: number | null;
+  let referenceCounter: string | null;
 
   if (request.kind === "launch") {
     // Not caught: an unknown launch status must stop the job, not resolve NO.
@@ -105,6 +120,7 @@ export async function collectSettlementData(
     launched = reference !== null;
     referenceAddress = reference?.address ?? null;
     referenceLiquidity = reference?.liquidityUsd ?? null;
+    referenceCounter = reference ? counterToken(reference, token) : null;
   } else {
     referenceAddress = request.pool;
     const [poolData, pools] = await Promise.all([
@@ -115,6 +131,8 @@ export async function collectSettlementData(
     if (pools) sources.push(pools.source);
     candidates = pools?.value ?? null;
     referenceLiquidity = poolData?.value?.liquidityUsd ?? null;
+    // A price ladder's pool pairs the token with USDC or USDT, checked when the ladder opened.
+    referenceCounter = poolData?.value ? counterToken(poolData.value, token) : null;
   }
 
   if (referenceAddress === null) {
@@ -124,6 +142,7 @@ export async function collectSettlementData(
       reference: null,
       poolLiquidityUsd: null,
       backup: null,
+      solUsd: null,
       twap: null,
       backupTwap: null,
       crossCheck: null,
@@ -134,23 +153,37 @@ export async function collectSettlementData(
     };
   }
 
-  const backupAddress = candidates
-    ? (backupPool(candidates, token, kind, referenceAddress)?.address ?? null)
-    : null;
+  const backupCandidate = candidates ? backupPool(candidates, token, kind, referenceAddress) : null;
   const [reference, backup] = await Promise.all([
-    poolTwap(referenceAddress),
-    backupAddress ? poolTwap(backupAddress) : Promise.resolve(null),
+    poolTwap(referenceAddress, token, referenceCounter),
+    backupCandidate
+      ? poolTwap(backupCandidate.address, token, counterToken(backupCandidate, token))
+      : Promise.resolve(null),
   ]);
 
-  const backupValue = backup?.twap?.valid ? backup.twap.value : null;
+  // Launch ladders may settle from a SOL pool: price SOL from its own deepest USDC/USDT pool.
+  const sol = RULES.trustedQuotes.sol;
+  const solUsd =
+    reference.counterToken === sol || backup?.counterToken === sol
+      ? await solReference(client, poolTwap, sources, errors)
+      : null;
+  const inUsd = (pool: PoolTwap | null): PoolTwap | null =>
+    pool?.twap && pool.counterToken === sol
+      ? { ...pool, twap: toUsdTwap(pool.twap, solUsd?.twap ?? null) }
+      : pool;
+  const referenceUsd = inUsd(reference) as PoolTwap;
+  const backupUsd = inUsd(backup);
+
+  const backupValue = backupUsd?.twap?.valid ? backupUsd.twap.value : null;
   return {
     kind,
     settleTime,
-    reference,
+    reference: referenceUsd,
     poolLiquidityUsd: referenceLiquidity,
-    backup,
-    twap: reference.twap,
-    backupTwap: backup?.twap ?? null,
+    backup: backupUsd,
+    solUsd,
+    twap: referenceUsd.twap,
+    backupTwap: backupUsd?.twap ?? null,
     crossCheck:
       kind === "price" && backupValue !== null
         ? { source: "backup-twap", priceUsd: backupValue }
@@ -159,6 +192,25 @@ export async function collectSettlementData(
     sources,
     errors,
   };
+}
+
+/** SOL's reference pool and its TWAP in USDC or USDT over the same window. */
+async function solReference(
+  client: DataClient,
+  poolTwap: (pool: string, priced: string, counter: string | null) => Promise<PoolTwap>,
+  sources: Source[],
+  errors: string[],
+): Promise<PoolTwap | null> {
+  const sol = RULES.trustedQuotes.sol;
+  const pools = await attempt("SOL pools", errors, () => tokenPools(client, sol));
+  if (!pools) return null;
+  sources.push(pools.source);
+  const pool = referencePool(pools.value, sol, "price");
+  if (!pool) {
+    errors.push("SOL pools: no trusted SOL pool");
+    return null;
+  }
+  return poolTwap(pool.address, sol, counterToken(pool, sol));
 }
 
 async function attempt<T>(

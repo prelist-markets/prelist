@@ -25,9 +25,9 @@ export type {
 export { decideSettlement } from "./settlement/decide";
 export { fullyDilutedValue, wholeTokenSupply } from "./settlement/fdv";
 export type { PoolCandidate } from "./settlement/pools";
-export { backupPool, isTrustedPool, referencePool } from "./settlement/pools";
+export { backupPool, counterToken, isTrustedPool, referencePool } from "./settlement/pools";
 export type { Outcome } from "./settlement/resolve";
 export { pendingAllNo, pendingResolutions, resolveRung } from "./settlement/resolve";
 export { launchSettlement, nextDailySettlement, nextWeeklySettlement } from "./settlement/schedule";
 export type { Candle, TwapResult } from "./settlement/twap";
-export { computeTwap } from "./settlement/twap";
+export { computeTwap, toUsdTwap } from "./settlement/twap";

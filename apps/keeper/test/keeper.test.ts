@@ -144,7 +144,7 @@ describe("settle", () => {
     expect(settled?.rungs[2]?.outcome).toBe("NO");
 
     const evidence = (await getEvidence(k.db, ladder.id))?.payload as unknown as EvidencePayload;
-    expect(evidence.ruleVersion).toBe("price-1");
+    expect(evidence.ruleVersion).toBe("price-2");
     expect(evidence.value).toMatchObject({
       usd: value,
       method: "twap-5m",

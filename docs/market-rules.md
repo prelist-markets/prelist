@@ -52,12 +52,13 @@ Each rung is an independent binary market on the pm-AMM, collateralised in USDC.
 
 ### 4.1 Time-weighted average price
 
-Inputs: a pool, a window `[A, B)` whose length is a whole number of minutes, and the pool's 1-minute candles in USD. Each candle covers `[t, t + 60 s)` and its close is the last trade in that minute.
+Inputs: a pool, a window `[A, B)` whose length is a whole number of minutes, and the pool's 1-minute candles priced in the pool's other token, which is the pool's own exchange rate. Each candle covers `[t, t + 60 s)` and its close is the last trade in that minute. Candles converted to USD by a data provider are never used: that conversion multiplies the pool's rate by the provider's own price for the other token, which nobody can recompute.
 
 1. Build the minute grid `mₖ = A + 60k` for `k = 0 … (B − A)/60 − 1`.
 2. For each `mₖ`, take the close of the candle covering `[mₖ, mₖ + 60 s)`. If no trade happened in that minute, carry forward the most recent earlier close, looking back at most 60 minutes before `A`.
 3. `TWAP = (1/N) · Σ priceₖ` over the `N` grid minutes. Equal weights make this a time-weighted average, because every minute has the same length.
 4. **Coverage** = minutes with an actual candle ÷ `N`. The TWAP is **valid** only if coverage ≥ 50% and no grid minute is left without a price.
+5. **In USD.** USDC and USDT count as exactly $1 (section 4.3), so a pool against either gives its TWAP in USD directly. A pool against SOL (launch ladders only) gives a TWAP in SOL, converted as `TWAP × TWAP_SOL`, where `TWAP_SOL` is the TWAP over the same window of SOL's reference pool: the deepest SOL pool against USDC or USDT. The result is valid only if both TWAPs are valid, and its coverage is the lower of the two.
 
 ### 4.2 FDV
 
@@ -68,6 +69,8 @@ Inputs: a pool, a window `[A, B)` whose length is a whole number of minutes, and
 Every price used to settle names its pool or feed, has a timestamp for each input, and can be recomputed by anyone. A price without these (for example an API's opaque "token price") is never used.
 
 **Trusted pool:** a pool pairing the token with USDC or USDT, or, for launch ladders, with SOL. A pool's liquidity is valued from both of its sides, so a pool against an unknown token can report any liquidity it likes; only pools against these assets are considered.
+
+**Stablecoins:** USDC and USDT are counted at $1. On a price ladder, a stablecoin trading more than 0.5% away from $1 shows up as a cross-check difference against the asset's Pyth USD feed, which sends the ladder to manual review. When the cross-check is a backup pool, or on a launch ladder, a depeg isn't detected this way; the evidence names each pool's other token so anyone can check.
 
 **Backup pool:** the deepest trusted pool other than the reference pool with liquidity of at least $50,000. Its value is its TWAP over the same window, computed as in section 4.1.
 
@@ -175,10 +178,15 @@ Every settlement stores:
 ```json
 {
   "ladderId": "…",
-  "ruleVersion": "price-1",
+  "ruleVersion": "price-2",
   "settleTime": "2026-12-11T16:00:00Z",
   "value": { "usd": 150.42, "method": "twap-5m", "coverage": 1.0 },
-  "inputs": { "pool": "…", "candles": [], "backupPool": "…", "totalSupply": null, "poolLiquidityUsd": 0 },
+  "inputs": {
+    "pool": "…", "referenceQuote": "<USDC mint>", "candles": [],
+    "backupPool": "…", "backupQuote": "<USDT mint>", "backupCandles": [],
+    "solUsdPool": null, "solUsdCandles": [],
+    "totalSupply": null, "poolLiquidityUsd": 0
+  },
   "sources": [{ "endpoint": "…", "params": {}, "fetchedAt": "…" }],
   "checks": { "crossCheckSource": "pyth", "crossCheckDiffPct": 0.08, "fallback": null, "manualReview": false },
   "rungs": [{ "strike": 149, "outcome": "YES", "signature": "…" }]
@@ -204,3 +212,11 @@ Each case is a required unit test.
 | 11 | Model probability outside `[0.02, 0.98]` | Clamped before conversion to basis points |
 | 12 | Settled from the backup pool, and the backup pool is the only cross-check | Cross-check skipped and recorded; never compared with itself |
 | 13 | A pool against an untrusted token reports the most liquidity | Ignored; only trusted pools are considered |
+| 14 | A launch ladder's pool is priced in SOL | Converted with the TWAP of SOL's reference pool over the same window; invalid if that TWAP is missing or invalid |
+
+## 11. Rule versions
+
+| Version | Date | Change |
+|---|---|---|
+| 1 | 2 Dec 2026 | First rule set. |
+| 2 | 4 Dec 2026 | Candles are read in each pool's other token (section 4.1) instead of a data provider's USD conversion, which mixes in the provider's own stablecoin price: on 3 Dec it valued USDC at $1.0019 for one minute. SOL-priced pools are converted with SOL's reference pool (4.1, step 5). Stablecoin handling is stated in 4.3. Every ladder opened under version 1 was a devnet test ladder and has settled. |

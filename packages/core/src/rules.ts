@@ -3,7 +3,7 @@
  * was created under; changing any value here requires a new version.
  */
 export const RULES = {
-  version: 1,
+  version: 2,
 
   /** Seconds in a 365-day year, used to express horizons in years. */
   secondsPerYear: 31_536_000,

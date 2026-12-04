@@ -134,9 +134,15 @@ export function priceSettlement(
   const backupValue = options.backup ?? value;
   const backup = twap(backupValue);
   return {
-    reference: { pool: REF_POOL, twap: reference, candles: [{ time: 0, close: value }] },
+    reference: {
+      pool: REF_POOL,
+      counterToken: USDC,
+      twap: reference,
+      candles: [{ time: 0, close: value }],
+    },
     poolLiquidityUsd: options.liquidity ?? 17e6,
-    backup: { pool: BACKUP_POOL, twap: backup, candles: [] },
+    backup: { pool: BACKUP_POOL, counterToken: USDC, twap: backup, candles: [] },
+    solUsd: null,
     twap: reference,
     backupTwap: backup,
     crossCheck: { source: "backup-twap", priceUsd: backupValue },

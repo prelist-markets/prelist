@@ -16,11 +16,20 @@ export interface PoolCandidate {
  * launch ladders) are trusted.
  */
 export function isTrustedPool(pool: PoolCandidate, token: string, kind: LadderKind): boolean {
-  const other =
-    pool.baseToken === token ? pool.quoteToken : pool.quoteToken === token ? pool.baseToken : null;
+  const other = counterToken(pool, token);
   if (other === null) return false;
   if ((RULES.trustedQuotes.usd as readonly string[]).includes(other)) return true;
   return kind === "launch" && other === RULES.trustedQuotes.sol;
+}
+
+/**
+ * The token on the other side of the pool from `token`, which its candles are priced in
+ * (market rules 4.1); null when the pool doesn't contain `token`.
+ */
+export function counterToken(pool: PoolCandidate, token: string): string | null {
+  if (pool.baseToken === token) return pool.quoteToken;
+  if (pool.quoteToken === token) return pool.baseToken;
+  return null;
 }
 
 /** The deepest trusted pool: the reference pool (market rules 3.1, 3.2). */

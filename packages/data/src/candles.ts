@@ -13,7 +13,7 @@ const MAX_PAGES = 10;
 export interface CandleRange {
   pool: string;
   /**
-   * The token whose USD price we want. Passed explicitly because the API
+   * The token to price, in the pool's other token. Passed explicitly because the API
    * defaults to the pool's base token, which may be the other side.
    */
   token: string;
@@ -24,7 +24,9 @@ export interface CandleRange {
 }
 
 /**
- * Finished 1-minute USD candles for `[from, to)`, oldest first. Minutes with no
+ * Finished 1-minute candles for `[from, to)`, oldest first, priced in the pool's other token:
+ * the pool's own exchange rate (market rules 4.1). In USD mode the API multiplies that rate by
+ * its own aggregated price for the other token, an input the rules don't allow. Minutes with no
  * trades are absent (the API skips them), which is what coverage counts.
  * The minute still in progress is dropped: its close isn't final.
  */
@@ -49,7 +51,7 @@ export async function minuteCandles(
       aggregate: "1",
       before_timestamp: before,
       limit: PAGE_LIMIT,
-      currency: "usd",
+      currency: "token",
       token,
       include_empty_intervals: false,
     } as const;
@@ -93,7 +95,8 @@ export async function minuteCandles(
 }
 
 /**
- * The last `hours` finished hourly USD closes, oldest first, for volatility.
+ * The last `hours` finished hourly closes in the pool's other token, oldest first, for
+ * volatility, which only uses their ratios.
  * Empty hours are filled with the previous close (a zero return), which is
  * the honest reading of an hour with no trades.
  */
@@ -110,7 +113,7 @@ export async function hourlyCloses(
     pool_address: pool,
     aggregate: "1",
     limit: hours + 1,
-    currency: "usd",
+    currency: "token",
     token,
     include_empty_intervals: true,
   } as const;
