@@ -3,8 +3,11 @@ import type { Db } from "./client";
 import {
   type Evidence,
   evidence,
+  type Fill,
+  fills,
   type Ladder,
   ladders,
+  type NewFill,
   type NewLadder,
   type NewRung,
   type PythSample,
@@ -204,6 +207,40 @@ export async function escalateToReview(db: Db, ladderId: string, reason: string)
 export async function getEvidence(db: Db, ladderId: string): Promise<Evidence | null> {
   const [row] = await db.select().from(evidence).where(eq(evidence.ladderId, ladderId));
   return row ?? null;
+}
+
+// Wallet activity -------------------------------------------------------------
+
+/** Rungs by market address, with their ladder's id. Unknown addresses are left out. */
+export function rungsByMarket(db: Db, markets: string[]): Promise<Rung[]> {
+  if (markets.length === 0) return Promise.resolve([]);
+  return db.select().from(rungs).where(inArray(rungs.marketAddress, markets));
+}
+
+/** Every rung market of ladders past creation, for matching a wallet's tokens to rungs. */
+export function tradableRungs(
+  db: Db,
+): Promise<Pick<Rung, "ladderId" | "index" | "marketAddress">[]> {
+  return db
+    .select({ ladderId: rungs.ladderId, index: rungs.index, marketAddress: rungs.marketAddress })
+    .from(rungs)
+    .innerJoin(ladders, eq(rungs.ladderId, ladders.id))
+    .where(inArray(ladders.status, ["open", "settling", "settled", "review"]));
+}
+
+/** Saves a transaction's fills once; resending the same signature changes nothing. */
+export async function recordFills(db: Db, rows: NewFill[]): Promise<void> {
+  if (rows.length === 0) return;
+  await db.insert(fills).values(rows).onConflictDoNothing();
+}
+
+/** A wallet's fills, oldest first. */
+export function fillsFor(db: Db, wallet: string): Promise<Fill[]> {
+  return db
+    .select()
+    .from(fills)
+    .where(eq(fills.wallet, wallet))
+    .orderBy(asc(fills.blockTime), asc(fills.id));
 }
 
 // Snapshots and samples -------------------------------------------------------

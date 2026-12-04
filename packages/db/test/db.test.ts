@@ -9,6 +9,7 @@ import {
   createLadder,
   dueForSettlement,
   escalateToReview,
+  fillsFor,
   finishSettlement,
   getEvidence,
   getLadder,
@@ -17,11 +18,14 @@ import {
   openLadder,
   ping,
   pythSamplesFor,
+  recordFills,
   recordPythSample,
   recordResolution,
   recordSnapshot,
+  rungsByMarket,
   scheduleSettlementCheck,
   snapshotsFor,
+  tradableRungs,
   unresolvedRungs,
 } from "../src/queries";
 import * as schema from "../src/schema";
@@ -247,6 +251,67 @@ describe("snapshots and Pyth samples", () => {
     await db.delete(schema.ladders);
     expect(await db.select().from(schema.rungs)).toHaveLength(0);
     expect(await db.select().from(schema.snapshots)).toHaveLength(0);
+  });
+});
+
+describe("wallet activity", () => {
+  const WALLET = "s6XsQj8BFCZzaFXbJASQBefgxJk7zpJpysmc8nyDDtg";
+  const buy = (ladderId: string, overrides: Partial<schema.NewFill> = {}): schema.NewFill => ({
+    signature: "sig-buy",
+    wallet: WALLET,
+    ladderId,
+    rungIndex: 1,
+    kind: "buy",
+    side: "YES",
+    usdc: 10_000_000n,
+    shares: 17_569_521n,
+    blockTime: new Date("2026-12-04T05:00:00Z"),
+    ...overrides,
+  });
+
+  it("maps market addresses to rungs and lists only ladders past creation", async () => {
+    const open = await openLadderWithRungs(2);
+    const creating = await createLadder(
+      db,
+      priceLadder({ settleTime: new Date("2026-12-12T16:00:00Z") }),
+    );
+    await addRung(db, rung(creating.id, 0, { marketAddress: "MarketCreating" }));
+
+    const found = await rungsByMarket(db, [`Market1${open.id.slice(0, 8)}`, "Unknown"]);
+    expect(found.map((r) => [r.ladderId, r.index])).toEqual([[open.id, 1]]);
+    expect(await rungsByMarket(db, [])).toEqual([]);
+
+    const markets = (await tradableRungs(db)).map((r) => r.marketAddress).sort();
+    expect(markets).toEqual([`Market0${open.id.slice(0, 8)}`, `Market1${open.id.slice(0, 8)}`]);
+  });
+
+  it("records a transaction's fills once and lists a wallet's fills oldest first", async () => {
+    const ladder = await openLadderWithRungs(2);
+    await recordFills(db, [
+      buy(ladder.id, { signature: "late", blockTime: new Date("2026-12-04T06:00:00Z") }),
+    ]);
+    await recordFills(db, [buy(ladder.id)]);
+    await recordFills(db, [buy(ladder.id)]);
+    await recordFills(db, []);
+    await recordFills(db, [buy(ladder.id, { signature: "other", wallet: "Someone" })]);
+
+    const mine = await fillsFor(db, WALLET);
+    expect(mine.map((f) => f.signature)).toEqual(["sig-buy", "late"]);
+    expect(mine[0]?.shares).toBe(17_569_521n);
+  });
+
+  it("keeps one row per rung for a claim that covers several rungs", async () => {
+    const ladder = await openLadderWithRungs(3);
+    await recordFills(db, [
+      buy(ladder.id, { signature: "claim", kind: "claim", rungIndex: 0 }),
+      buy(ladder.id, { signature: "claim", kind: "claim", rungIndex: 2, side: "NO" }),
+    ]);
+    expect(await fillsFor(db, WALLET)).toHaveLength(2);
+  });
+
+  it("rejects negative amounts", async () => {
+    const ladder = await openLadderWithRungs(1);
+    await expect(recordFills(db, [buy(ladder.id, { usdc: -1n })])).rejects.toThrow();
   });
 });
 

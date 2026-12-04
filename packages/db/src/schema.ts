@@ -161,6 +161,38 @@ export const evidence = pgTable("evidence", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const fillKind = pgEnum("fill_kind", ["buy", "claim"]);
+
+/**
+ * A wallet's trades and claims made through Prelist, read from the confirmed transaction's token
+ * balance changes. Positions come from the chain; this only adds what was paid and received.
+ */
+export const fills = pgTable(
+  "fills",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    signature: text("signature").notNull(),
+    wallet: text("wallet").notNull(),
+    ladderId: uuid("ladder_id")
+      .notNull()
+      .references(() => ladders.id, { onDelete: "cascade" }),
+    rungIndex: integer("rung_index").notNull(),
+    kind: fillKind("kind").notNull(),
+    /** The side bought, or the winning side claimed. */
+    side: outcome("side").notNull(),
+    /** Test USDC base units: paid for a buy, received for a claim. */
+    usdc: bigint("usdc", { mode: "bigint" }).notNull(),
+    /** Share base units: received for a buy, redeemed for a claim. */
+    shares: bigint("shares", { mode: "bigint" }).notNull(),
+    blockTime: timestamp("block_time", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    unique("fills_signature_rung_key").on(t.signature, t.ladderId, t.rungIndex),
+    index("fills_wallet_idx").on(t.wallet),
+    check("fills_amounts_non_negative", sql`${t.usdc} >= 0 and ${t.shares} >= 0`),
+  ],
+);
+
 export type Ladder = typeof ladders.$inferSelect;
 export type NewLadder = typeof ladders.$inferInsert;
 export type Rung = typeof rungs.$inferSelect;
@@ -168,3 +200,5 @@ export type NewRung = typeof rungs.$inferInsert;
 export type Snapshot = typeof snapshots.$inferSelect;
 export type PythSample = typeof pythSamples.$inferSelect;
 export type Evidence = typeof evidence.$inferSelect;
+export type Fill = typeof fills.$inferSelect;
+export type NewFill = typeof fills.$inferInsert;
