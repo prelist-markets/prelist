@@ -1,5 +1,7 @@
 // Shapes shared by the server routes and the browser. Plain JSON: numbers, strings, no bigint.
 
+import { formatUtc } from "./time";
+
 export type LadderStatus = "creating" | "open" | "settling" | "settled" | "review";
 export type Outcome = "YES" | "NO";
 export type TradeSide = "yes" | "no";
@@ -113,4 +115,14 @@ export function toRawUsdc(amount: string): bigint | null {
 
 export function fromRaw(raw: string | bigint): number {
   return Number(raw) / 10 ** USDC_DECIMALS;
+}
+
+/** The question a ladder answers, as its page title and in lists. */
+export function ladderQuestion(
+  ladder: Pick<LadderView, "kind" | "assetSymbol" | "settleTime">,
+): string {
+  const when = formatUtc(ladder.settleTime);
+  return ladder.kind === "price"
+    ? `Where will ${ladder.assetSymbol} settle on ${when}?`
+    : `What will ${ladder.assetSymbol}'s FDV be on ${when}?`;
 }

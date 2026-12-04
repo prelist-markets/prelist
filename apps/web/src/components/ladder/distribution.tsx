@@ -2,7 +2,7 @@ import type { PriceRange } from "@prelist/core";
 import { formatChance, formatStrike } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-function rangeLabel(range: PriceRange): string {
+export function rangeLabel(range: PriceRange): string {
   if (range.lower === null) return `< ${formatStrike(range.upper)}`;
   if (range.upper === null) return `> ${formatStrike(range.lower)}`;
   return `${formatStrike(range.lower)}–${formatStrike(range.upper).replace("$", "")}`;

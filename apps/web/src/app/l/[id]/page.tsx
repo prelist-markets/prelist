@@ -7,23 +7,18 @@ import { LadderLive } from "@/components/ladder/ladder-live";
 import { LadderRules } from "@/components/ladder/ladder-rules";
 import { PageShell } from "@/components/layout/page-shell";
 import { Skeleton } from "@/components/ui/notice";
-import type { LadderView } from "@/lib/ladder";
-import { formatUtc } from "@/lib/time";
+import { ladderQuestion } from "@/lib/ladder";
 import { getLadderView, getLiveState } from "@/server/ladders";
-
-function question(ladder: LadderView): string {
-  const when = formatUtc(ladder.settleTime);
-  return ladder.kind === "price"
-    ? `Where will ${ladder.assetSymbol} settle on ${when}?`
-    : `What will ${ladder.assetSymbol}'s FDV be on ${when}?`;
-}
 
 export async function generateMetadata({ params }: PageProps<"/l/[id]">): Promise<Metadata> {
   const { id } = await params;
   await connection();
   const ladder = await getLadderView(id).catch(() => null);
   return ladder
-    ? { title: question(ladder), description: `${ladder.rungs.length} yes/no rungs on Prelist.` }
+    ? {
+        title: ladderQuestion(ladder),
+        description: `${ladder.rungs.length} yes/no rungs on Prelist.`,
+      }
     : { title: "Ladder" };
 }
 
@@ -46,7 +41,7 @@ async function Ladder({ params }: { params: PageProps<"/l/[id]">["params"] }) {
           <span>{ladder.title}</span>
         </nav>
         <h1 className="m-0 text-balance font-semibold text-[28px] leading-tight tracking-[-0.025em] sm:text-[34px]">
-          {question(ladder)}
+          {ladderQuestion(ladder)}
         </h1>
       </section>
       <LadderLive ladder={ladder} initial={initial} serverNow={Date.now()} />
