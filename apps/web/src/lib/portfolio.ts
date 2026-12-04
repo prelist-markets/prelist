@@ -1,0 +1,103 @@
+// Portfolio shapes shared by the server routes and the browser. Plain JSON, amounts in USDC.
+
+import type { LadderStatus, Outcome } from "./ladder";
+
+/**
+ * open: trading, marked at the current price
+ * closed: trading has stopped and the rung isn't resolved yet
+ * review: the ladder's settlement went to manual review
+ * won / lost: the rung resolved; winning shares redeem for 1 USDC each
+ */
+export type PositionState = "open" | "closed" | "review" | "won" | "lost";
+
+export interface PositionView {
+  rungIndex: number;
+  strike: number;
+  side: Outcome;
+  shares: number;
+  /** USDC paid through Prelist for these shares; null when they were bought elsewhere. */
+  cost: number | null;
+  /** This side's current price, 0–1, while trading; null otherwise. */
+  price: number | null;
+  /** Shares × price while open, the payout once won, 0 once lost, null while waiting. */
+  value: number | null;
+  state: PositionState;
+}
+
+export interface LadderSummary {
+  id: string;
+  title: string;
+  assetSymbol: string;
+  settleTime: string;
+  status: LadderStatus;
+  settlementValue: number | null;
+}
+
+export interface LadderPositions {
+  ladder: LadderSummary;
+  /** In ascending strike order, YES before NO on the same rung. */
+  positions: PositionView[];
+  /** USDC the wallet can claim now on this ladder's resolved rungs. */
+  claimable: number;
+}
+
+export interface ActivityItem {
+  signature: string;
+  at: string;
+  kind: "buy" | "claim";
+  ladderId: string;
+  title: string;
+  strike: number | null;
+  side: Outcome;
+  usdc: number;
+  shares: number;
+}
+
+export interface Portfolio {
+  owner: string;
+  /** Server time of the read, unix ms. */
+  at: number;
+  /** Ladders with a position, soonest settlement first. */
+  ladders: LadderPositions[];
+  /** Newest first. */
+  activity: ActivityItem[];
+}
+
+export interface ClaimTransactions {
+  /** v0 transactions, base64, each still needing the trader's signature. */
+  transactions: string[];
+  sponsored: boolean;
+  blockhash: string;
+  lastValidBlockHeight: number;
+  /** USDC the transactions pay out together. */
+  payout: number;
+}
+
+export interface PortfolioTotals {
+  /** Marked value of positions still open or won and unclaimed. */
+  value: number;
+  /** What open positions cost, where known. */
+  openCost: number;
+  /** Value minus cost on open positions with a known cost; null when none have one. */
+  openPnl: number | null;
+  claimable: number;
+}
+
+export function portfolioTotals(portfolio: Portfolio): PortfolioTotals {
+  let value = 0;
+  let openCost = 0;
+  let openPnl: number | null = null;
+  let claimable = 0;
+  for (const { positions, claimable: ladderClaimable } of portfolio.ladders) {
+    claimable += ladderClaimable;
+    for (const position of positions) {
+      if (position.state === "lost") continue;
+      value += position.value ?? 0;
+      if (position.state === "open" && position.cost !== null && position.value !== null) {
+        openCost += position.cost;
+        openPnl = (openPnl ?? 0) + position.value - position.cost;
+      }
+    }
+  }
+  return { value, openCost, openPnl, claimable };
+}
