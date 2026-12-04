@@ -7,7 +7,6 @@ import { LadderLive } from "@/components/ladder/ladder-live";
 import { LadderRules } from "@/components/ladder/ladder-rules";
 import { PageShell } from "@/components/layout/page-shell";
 import { Skeleton } from "@/components/ui/notice";
-import { WalletButton } from "@/components/wallet/trader";
 import type { LadderView } from "@/lib/ladder";
 import { formatUtc } from "@/lib/time";
 import { getLadderView, getLiveState } from "@/server/ladders";
@@ -76,7 +75,7 @@ function LadderSkeleton() {
 
 export default function LadderPage({ params }: PageProps<"/l/[id]">) {
   return (
-    <PageShell wallet={<WalletButton />}>
+    <PageShell>
       <Suspense fallback={<LadderSkeleton />}>
         <Ladder params={params} />
       </Suspense>

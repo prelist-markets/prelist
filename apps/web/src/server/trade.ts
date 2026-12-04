@@ -7,7 +7,7 @@ import {
   swapInstructions,
   unsignedTransaction,
 } from "@prelist/chain";
-import { PublicKey } from "@solana/web3.js";
+import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { z } from "zod";
 import {
   isTradable,
@@ -19,6 +19,7 @@ import {
 } from "@/lib/ladder";
 import { getChain, keeperAuthority } from "./clients";
 import { getLadderView, getMarkets } from "./ladders";
+import { allow, getSponsor, sponsorFor, sponsorSign } from "./sponsor";
 
 /** Error with a stable code and a message written for the trader. */
 export class TradeError extends Error {
@@ -117,7 +118,9 @@ export async function quoteTrade(input: z.infer<typeof quoteRequest>): Promise<Q
   try {
     const { swap } = await resolveSwap(input);
     const trader = input.trader ? new PublicKey(input.trader) : keeperAuthority();
-    const quote = await quoteSwap(getChain(), { ...swap, trader });
+    // A new wallet may hold no SOL: simulate with the sponsor paying, as the real trade will.
+    const payer = input.trader ? getSponsor()?.publicKey : undefined;
+    const quote = await quoteSwap(getChain(), { ...swap, trader, ...(payer ? { payer } : {}) });
     if (quote.output <= 0n) throw new TradeError("liquidity", "This amount is too small to fill.");
     const fee = (swap.amountIn * BigInt(SWAP_FEE_BPS)) / 10_000n;
     return {
@@ -134,24 +137,40 @@ export async function quoteTrade(input: z.infer<typeof quoteRequest>): Promise<Q
   }
 }
 
-/** Unsigned swap for the trader's wallet, with the minimum output from the quote they accepted. */
+/**
+ * The swap for the trader's wallet to sign, with the minimum output from the quote they accepted.
+ * When sponsored, the sponsor is the fee payer and signs first; it only ever signs transactions
+ * built here.
+ */
 export async function buildTrade(input: z.infer<typeof tradeRequest>): Promise<TradeTransaction> {
   try {
+    if (!allow(`trade:${input.trader}`, 60, 60 * 60_000)) {
+      throw new TradeError(
+        "rate",
+        "Too many trades from this wallet. Try again in a few minutes.",
+        429,
+      );
+    }
     const { swap } = await resolveSwap(input);
     const trader = new PublicKey(input.trader);
+    const sponsor = await sponsorFor(input.trader);
+    const payer = sponsor?.publicKey ?? trader;
     const context = getChain();
     const instructions = await swapInstructions(context, {
       ...swap,
       trader,
+      payer,
       minOutput: BigInt(input.minOutput),
     });
     const { blockhash, lastValidBlockHeight } =
       await context.connection.getLatestBlockhash("confirmed");
-    return {
-      transaction: unsignedTransaction(trader, instructions, blockhash),
-      blockhash,
-      lastValidBlockHeight,
-    };
+    let transaction = unsignedTransaction(payer, instructions, blockhash);
+    if (sponsor) {
+      const tx = VersionedTransaction.deserialize(Buffer.from(transaction, "base64"));
+      sponsorSign(tx, sponsor);
+      transaction = Buffer.from(tx.serialize()).toString("base64");
+    }
+    return { transaction, sponsored: sponsor !== null, blockhash, lastValidBlockHeight };
   } catch (error) {
     explain(error);
   }

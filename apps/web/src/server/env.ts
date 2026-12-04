@@ -6,6 +6,8 @@ const schema = z.object({
   SOLANA_RPC_URL: z.url().default("https://api.devnet.solana.com"),
   /** Only markets created by this key are shown, so nobody can slip a market into a ladder. */
   PRELIST_KEEPER_PUBKEY: z.string().default("9xSUHNMwVbe84oDketHX3vNDfS8htQvyk4pdbJECWBqa"),
+  /** Devnet fee sponsor: a keypair file path, or the JSON array itself on hosts. Optional. */
+  PRELIST_SPONSOR_KEYPAIR: z.string().optional(),
 });
 
 let parsed: z.infer<typeof schema> | null = null;

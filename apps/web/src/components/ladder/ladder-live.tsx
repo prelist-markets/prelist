@@ -130,8 +130,9 @@ export function LadderLive({
   const view = { ...ladder, status };
   const tradable = isTradable(view, now) && live !== null;
 
-  const [picked, setSelection] = useState<Selection | null>(null);
-  const selection = picked ?? (live ? defaultSelection(ladder, live) : null);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  // Fix the default once: recomputing it every refresh would jump rungs when a trade moves prices.
+  if (!selection && live) setSelection(defaultSelection(ladder, live));
   const selectedRung = ladder.rungs.find((rung) => rung.index === selection?.rungIndex) ?? null;
   const selectedPrice =
     live?.rungs.find((rung) => rung.index === selection?.rungIndex)?.yesPrice ?? null;

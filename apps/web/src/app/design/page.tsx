@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { SourceNote } from "@/components/layout/data-attribution";
 import { PageShell } from "@/components/layout/page-shell";
-import { Button } from "@/components/ui/button";
 import { Notice, Skeleton } from "@/components/ui/notice";
 import { Num } from "@/components/ui/num";
 import { OddsButton, OutcomeTag, ProbabilityBar } from "@/components/ui/outcome";
@@ -42,7 +41,7 @@ const SWATCHES = [
 
 export default function DesignPage() {
   return (
-    <PageShell wallet={<Button>Connect wallet</Button>}>
+    <PageShell>
       <section className="flex flex-col gap-2">
         <h1 className="m-0 font-semibold text-[34px] leading-tight tracking-[-0.025em]">
           Signal design system

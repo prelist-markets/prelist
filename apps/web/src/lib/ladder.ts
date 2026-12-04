@@ -81,8 +81,10 @@ export interface TradeRequest extends QuoteRequest {
 }
 
 export interface TradeTransaction {
-  /** Unsigned v0 transaction, base64. */
+  /** v0 transaction, base64, still needing the trader's signature (and signed by the sponsor). */
   transaction: string;
+  /** Prelist pays the network fee and account rent. */
+  sponsored: boolean;
   blockhash: string;
   lastValidBlockHeight: number;
 }

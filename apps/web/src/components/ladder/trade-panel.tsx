@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AmountField } from "@/components/ui/amount-field";
@@ -10,9 +10,10 @@ import { Num } from "@/components/ui/num";
 import { Panel } from "@/components/ui/panel";
 import { Row } from "@/components/ui/stat";
 import { useTrader } from "@/components/wallet/trader";
+import { useWalletUi } from "@/components/wallet/wallet-provider";
+import { ApiFailure, postJson } from "@/lib/api";
 import { formatOdds, formatPercent, formatShares, formatStrike, formatUsd } from "@/lib/format";
 import {
-  type ApiError,
   fromRaw,
   type Quote,
   type QuoteRequest,
@@ -29,31 +30,10 @@ import { useNow } from "./use-now";
 const PRESETS = ["10", "25", "100"] as const;
 const QUOTE_REFRESH_MS = 10_000;
 
-class ApiFailure extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-async function post<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = (await response.json().catch(() => null)) as T | ApiError | null;
-  if (!response.ok || !json) {
-    const error = (json as ApiError | null)?.error;
-    throw new ApiFailure(error?.code ?? "unavailable", error?.message ?? "Try again shortly.");
-  }
-  return json as T;
-}
-
 /** pm-AMM custom errors surface in wallet errors as hex codes or names. */
 function explainSendError(error: unknown): { slippage: boolean; message: string } {
+  if (error instanceof ApiFailure)
+    return { slippage: error.code === "slippage", message: error.message };
   const text = error instanceof Error ? error.message : String(error);
   if (/0x1777|slippage/i.test(text)) {
     return { slippage: true, message: "The price moved past your 1% limit before it filled." };
@@ -97,6 +77,8 @@ export function TradePanel({
   onSideChange: (side: TradeSide) => void;
 }) {
   const trader = useTrader();
+  const wallet = useWalletUi();
+  const queryClient = useQueryClient();
   const [amount, setAmount] = useState("10");
   const [fill, setFill] = useState<Fill | null>(null);
   const debouncedAmount = useDebounced(amount, 350);
@@ -111,8 +93,9 @@ export function TradePanel({
     ...(trader ? { trader: trader.publicKey } : {}),
   };
   const quote = useQuery({
-    queryKey: ["quote", request],
-    queryFn: () => post<Quote>("/api/quote", request),
+    // A balance change (a faucet top-up, a fill) can turn a failed quote into a good one.
+    queryKey: ["quote", request, trader ? wallet.balance : null],
+    queryFn: () => postJson<Quote>("/api/quote", request),
     enabled: valid,
     refetchInterval: QUOTE_REFRESH_MS,
     retry: false,
@@ -121,12 +104,15 @@ export function TradePanel({
   const trade = useMutation({
     mutationFn: async ({ quote: accepted }: { quote: Quote; key: string }) => {
       if (!trader) throw new Error("Connect a wallet first.");
-      const built = await post<TradeTransaction>("/api/trade", {
+      const built = await postJson<TradeTransaction>("/api/trade", {
         ...request,
         trader: trader.publicKey,
         minOutput: accepted.minOutput,
       });
-      const signature = await trader.signAndSend(built.transaction, built);
+      const signature = await trader.signAndSend(built.transaction, {
+        blockhash: built.blockhash,
+        lastValidBlockHeight: built.lastValidBlockHeight,
+      });
       return {
         signature,
         shares: fromRaw(accepted.output),
@@ -134,7 +120,11 @@ export function TradePanel({
         paid: fromRaw(accepted.amountIn),
       };
     },
-    onSuccess: setFill,
+    onSuccess: (result) => {
+      setFill(result);
+      wallet.refreshBalance();
+      void queryClient.invalidateQueries({ queryKey: ["live", ladderId] });
+    },
     // A slippage failure means the price moved: fetch a fresh quote right away.
     onError: () => void quote.refetch(),
   });
@@ -206,6 +196,8 @@ export function TradePanel({
         ? quoteError.message
         : undefined;
   const busy = trade.isPending;
+  const typed = Number(amount);
+  const short = trader !== null && wallet.balance !== null && valid && typed > wallet.balance;
 
   return (
     <Panel aria-label="Trade" className="flex flex-col gap-[18px] p-5">
@@ -251,7 +243,39 @@ export function TradePanel({
       </fieldset>
 
       <div className="flex flex-col gap-2">
-        <AmountField label="You pay" value={amount} onValueChange={setAmount} error={amountError} />
+        <AmountField
+          label="You pay"
+          hint={
+            trader && wallet.balance !== null ? (
+              <button
+                type="button"
+                className="num text-muted-foreground hover:text-foreground"
+                onClick={() => setAmount(String(Math.floor(wallet.balance ?? 0)))}
+              >
+                Balance {formatShares(wallet.balance)}
+              </button>
+            ) : undefined
+          }
+          value={amount}
+          onValueChange={setAmount}
+          error={
+            amountError ??
+            (short ? `That's more than your ${formatShares(wallet.balance)} USDC.` : undefined)
+          }
+        />
+        {short || (trader && wallet.balance === 0) ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={wallet.faucetPending}
+            onClick={() => void wallet.requestTestUsdc()}
+          >
+            {wallet.faucetPending ? "Requesting test USDC…" : "Get 1,000 test USDC"}
+          </Button>
+        ) : null}
+        {wallet.faucetError ? (
+          <p className="m-0 text-danger text-xs">{wallet.faucetError}</p>
+        ) : null}
         <div className="grid grid-cols-3 gap-1.5">
           {PRESETS.map((preset) => (
             <button
@@ -314,20 +338,24 @@ export function TradePanel({
         </Notice>
       ) : null}
 
-      <Button
-        variant={side}
-        size="lg"
-        disabled={!trader || !q || busy}
-        onClick={() => q && trade.mutate({ quote: q, key: selectionKey })}
-      >
-        {!trader
-          ? "Connect a wallet to buy"
-          : busy
-            ? "Approve in your wallet…"
+      {trader ? (
+        <Button
+          variant={side}
+          size="lg"
+          disabled={!q || busy || short}
+          onClick={() => q && trade.mutate({ quote: q, key: selectionKey })}
+        >
+          {busy
+            ? "Confirm in your wallet…"
             : q && shares !== null
               ? `Buy ${formatShares(shares)} ${sideLabel} for ${formatUsd(fromRaw(q.amountIn))}`
               : `Buy ${sideLabel}`}
-      </Button>
+        </Button>
+      ) : (
+        <Button variant={side} size="lg" onClick={() => wallet.setDialogOpen(true)}>
+          Connect a wallet to buy
+        </Button>
+      )}
       <p className="m-0 text-muted-foreground text-xs leading-normal">
         The quote is simulated on-chain. If the fill would be more than 1% worse, the trade cancels
         and nothing is spent.

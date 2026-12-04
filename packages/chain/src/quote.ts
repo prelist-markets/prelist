@@ -26,7 +26,7 @@ export async function quoteSwap(
   const instructions = await swapInstructions(context, { ...input, minOutput: 0n });
   const { blockhash } = await context.connection.getLatestBlockhash("confirmed");
   const message = new TransactionMessage({
-    payerKey: input.trader,
+    payerKey: input.payer ?? input.trader,
     recentBlockhash: blockhash,
     instructions,
   }).compileToV0Message();

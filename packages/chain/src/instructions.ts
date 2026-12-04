@@ -100,6 +100,11 @@ export async function resolveRungInstructions(
 
 export interface SwapInput {
   trader: PublicKey;
+  /**
+   * Pays the fee and the rent for any token account the swap creates. Defaults to the trader;
+   * the web app passes a sponsor so new wallets can trade without holding SOL.
+   */
+  payer?: PublicKey;
   market: PublicKey;
   /** The market's authority, which receives half the fee. */
   marketAuthority: PublicKey;
@@ -124,15 +129,16 @@ export async function swapInstructions(
   if (input.amountIn <= 0n) throw new RangeError("amount must be positive");
   if (input.minOutput < 0n) throw new RangeError("minimum output must be non-negative");
   const mint = context.network.collateralMint;
+  const payer = input.payer ?? input.trader;
 
   const accounts = [
-    ensureTokenAccount(input.trader, input.trader, mint),
-    ensureTokenAccount(input.trader, input.trader, input.yesMint),
-    ensureTokenAccount(input.trader, input.trader, input.noMint),
-    ensureTokenAccount(input.trader, PROTOCOL_DAO, mint, true),
+    ensureTokenAccount(payer, input.trader, mint),
+    ensureTokenAccount(payer, input.trader, input.yesMint),
+    ensureTokenAccount(payer, input.trader, input.noMint),
+    ensureTokenAccount(payer, PROTOCOL_DAO, mint, true),
   ];
   if (!input.marketAuthority.equals(input.trader)) {
-    accounts.push(ensureTokenAccount(input.trader, input.marketAuthority, mint, true));
+    accounts.push(ensureTokenAccount(payer, input.marketAuthority, mint, true));
   }
 
   return [
@@ -154,6 +160,8 @@ export async function claimInstructions(
   context: ChainContext,
   input: {
     trader: PublicKey;
+    /** Pays the fee and any account rent; defaults to the trader. */
+    payer?: PublicKey;
     market: PublicKey;
     yesMint: PublicKey;
     noMint: PublicKey;
@@ -161,11 +169,12 @@ export async function claimInstructions(
   },
 ): Promise<TransactionInstruction[]> {
   const mint = context.network.collateralMint;
+  const payer = input.payer ?? input.trader;
   return [
     ...computeBudget(CU.HEAVY, input.priorityFee),
-    ensureTokenAccount(input.trader, input.trader, input.yesMint),
-    ensureTokenAccount(input.trader, input.trader, input.noMint),
-    ensureTokenAccount(input.trader, input.trader, mint),
+    ensureTokenAccount(payer, input.trader, input.yesMint),
+    ensureTokenAccount(payer, input.trader, input.noMint),
+    ensureTokenAccount(payer, input.trader, mint),
     await context.pmAmm.ix.claimWinnings({ signer: input.trader, market: input.market }),
   ];
 }

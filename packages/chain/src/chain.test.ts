@@ -178,6 +178,32 @@ describe("instructions", () => {
   });
 });
 
+describe("sponsored swaps", () => {
+  it("lets a sponsor pay for every account the swap creates", async () => {
+    const trader = Keypair.generate().publicKey;
+    const payer = Keypair.generate().publicKey;
+    const instructions = await swapInstructions(context, {
+      trader,
+      payer,
+      market: Keypair.generate().publicKey,
+      marketAuthority: authority,
+      yesMint: Keypair.generate().publicKey,
+      noMint: Keypair.generate().publicKey,
+      direction: "usdcToYes",
+      amountIn: 1_000_000n,
+      minOutput: 1n,
+    });
+    const creates = instructions.filter(
+      (ix) =>
+        !ix.programId.equals(ComputeBudgetProgram.programId) &&
+        !ix.programId.equals(DEVNET.programId),
+    );
+    expect(creates).toHaveLength(5);
+    // The associated token program takes the funding account first.
+    for (const ix of creates) expect(ix.keys[0]?.pubkey.equals(payer)).toBe(true);
+  });
+});
+
 describe("minimumOutput", () => {
   it("applies slippage in basis points, rounding down", () => {
     expect(minimumOutput({ output: 1_000_000n }, 100)).toBe(990_000n);

@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, type ReactNode, useContext } from "react";
-import { Button } from "@/components/ui/button";
 
 /**
  * What trading needs from a wallet: an address, and a way to sign and send a prepared
@@ -30,16 +29,4 @@ export function TraderProvider({
 
 export function useTrader(): Trader | null {
   return useContext(TraderContext);
-}
-
-export function WalletButton() {
-  const trader = useTrader();
-  if (trader) {
-    return (
-      <Button className="num">
-        {trader.publicKey.slice(0, 4)}…{trader.publicKey.slice(-4)}
-      </Button>
-    );
-  }
-  return <Button disabled>Connect wallet</Button>;
 }
