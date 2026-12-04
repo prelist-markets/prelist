@@ -17,8 +17,8 @@ function SiteHeader({ wallet }: { wallet?: ReactNode }) {
         </Suspense>
       </div>
       <div className="flex items-center gap-2">
-        <span className="rounded-full border border-line px-2.5 py-1.5 text-muted-foreground text-xs">
-          Devnet · test USDC
+        <span className="whitespace-nowrap rounded-full border border-line px-2.5 py-1.5 text-muted-foreground text-xs">
+          Devnet<span className="hidden sm:inline"> · test USDC</span>
         </span>
         <ThemeToggle />
         {wallet}
