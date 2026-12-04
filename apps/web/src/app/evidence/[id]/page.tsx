@@ -10,7 +10,13 @@ import { Num } from "@/components/ui/num";
 import { OutcomeTag } from "@/components/ui/outcome";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Stat, StatList } from "@/components/ui/stat";
-import { formatPercent, formatSettlementValue, formatStrike, formatUsd } from "@/lib/format";
+import {
+  formatPercent,
+  formatSettlementValue,
+  formatStrike,
+  formatUsd,
+  plainDecimal,
+} from "@/lib/format";
 import { explorerAddress, explorerTx, formatUtc, formatUtcClock, shortAddress } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { type EvidenceRecord, getEvidenceView, windowMinutes } from "@/server/evidence";
@@ -71,13 +77,26 @@ function windowRows(record: EvidenceRecord, minutes: number): WindowMinute[] {
   return rows;
 }
 
-function Price({ value, used }: { value: number | null; used?: boolean }) {
+const QUOTE_SYMBOLS: Record<string, string> = {
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC",
+  Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT",
+  So11111111111111111111111111111111111111112: "SOL",
+};
+
+/** A minute close in its pool's own unit: dollars for stablecoin pools, SOL for SOL pools. */
+function Price({ value, used, quote }: { value: number | null; used?: boolean; quote?: string }) {
+  const text =
+    value === null
+      ? "—"
+      : quote === "SOL"
+        ? `${plainDecimal(Number(value.toPrecision(6)))} SOL`
+        : formatSettlementValue(value);
   return (
     <Num
       value={value}
       className={cn("text-right", used ? "text-foreground" : "text-muted-foreground")}
     >
-      {value === null ? "—" : formatSettlementValue(value)}
+      {text}
     </Num>
   );
 }
@@ -95,6 +114,10 @@ async function Evidence({ params }: { params: PageProps<"/evidence/[id]">["param
   const rows = minutes ? windowRows(record, minutes) : [];
   const covered = rows.filter((row) => row.reference !== null).length;
   const usedBackup = value?.source === "backup-twap";
+  const quoteSymbol = (mint: string | null | undefined) =>
+    mint ? (QUOTE_SYMBOLS[mint] ?? shortAddress(mint)) : undefined;
+  const referenceQuote = quoteSymbol(record.inputs.referenceQuote);
+  const backupQuote = quoteSymbol(record.inputs.backupQuote);
   const crossName = record.checks.crossCheckSource
     ? (CROSS_CHECK_NAMES[record.checks.crossCheckSource] ?? record.checks.crossCheckSource)
     : null;
@@ -164,6 +187,9 @@ async function Evidence({ params }: { params: PageProps<"/evidence/[id]">["param
                 new Date(Date.parse(record.settleTime) - minutes * 60_000).toISOString(),
               )}{" "}
               up to {formatUtcClock(record.settleTime)}
+              {referenceQuote
+                ? `, in each pool's own ${referenceQuote} price${referenceQuote === "SOL" ? "" : " (counted as $1)"}`
+                : ", in USD as reported by the data provider (rules version 1)"}
             </span>
           </PanelHeader>
           <div
@@ -211,8 +237,8 @@ async function Evidence({ params }: { params: PageProps<"/evidence/[id]">["param
               <span className="num text-muted-foreground">
                 {formatUtcClock(new Date(row.time * 1_000).toISOString()).replace(" UTC", "")}
               </span>
-              <Price value={row.reference} used={!usedBackup} />
-              <Price value={row.backup} used={usedBackup} />
+              <Price value={row.reference} used={!usedBackup} quote={referenceQuote} />
+              <Price value={row.backup} used={usedBackup} quote={backupQuote} />
               <Price value={row.pyth} />
             </div>
           ))}

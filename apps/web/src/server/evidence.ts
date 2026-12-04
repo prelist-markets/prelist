@@ -28,6 +28,10 @@ const record = z.object({
     pool: z.string().nullish(),
     candles: z.array(candle).default([]),
     backupPool: z.string().nullish(),
+    /** Rules version 2 on: the token each pool's candles are priced in. */
+    referenceQuote: z.string().nullish(),
+    backupQuote: z.string().nullish(),
+    solUsdPool: z.string().nullish(),
     backupCandles: z.array(candle).default([]),
     poolLiquidityUsd: z.number().nullish(),
     totalSupply: z.union([z.number(), z.string()]).nullish(),
