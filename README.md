@@ -2,11 +2,15 @@
 
 **Price any token before it lists.**
 
-Before a token launches, its price is a guess. There is no market for it. Prelist gives every Solana launch a market, settles it from public data, and lets launchpads and wallets show the result.
+Before a token launches, its price is a guess. There is no market for it. Prelist gives every Solana launch a market, settles it from public on-chain data, and publishes the evidence so anyone can check the result.
+
+**[Open the app](https://prelist-markets.vercel.app)** · [Launch replays](https://prelist-markets.vercel.app/replay) · [Settlement evidence](https://prelist-markets.vercel.app/evidence) · [Market rules](https://prelist-markets.vercel.app/rules) · [Keeper health](https://keeper-production-1c785025.up.railway.app/health)
+
+![A SOL price ladder: six rungs with live odds, the trade panel and the implied distribution](docs/images/ladder.png)
 
 ## How it works
 
-Every Prelist market is a **ladder**: one question, "what will this token be worth at time T?", split into yes/no rungs at increasing price levels.
+Every Prelist market is a **ladder**: one question, "what will this token be worth at time T?", split into yes/no rungs at increasing levels.
 
 | Rung | YES price | Read as |
 |---|---|---|
@@ -15,52 +19,175 @@ Every Prelist market is a **ladder**: one question, "what will this token be wor
 | FDV above $500M | $0.35 | 35% likely |
 | FDV above $1B | $0.12 | 12% likely |
 
-- A YES token pays 1 USDC if its condition is true at settlement, and NO pays 1 USDC otherwise.
-- Neighbouring rungs give the probability of each range. For example, 62% − 35% = 27% that FDV lands between $250M and $500M.
-- Each rung is an outcome market on the [pm-AMM](https://predict-pm-amm.dev/), an automated market maker built for prediction markets.
-- Ladders settle automatically from public market data ([CoinGecko](https://docs.coingecko.com/)), and every settlement publishes the data, timestamps and transactions behind it.
+- A YES token pays 1 USDC if its condition is true at settlement; NO pays 1 USDC otherwise.
+- Neighbouring rungs give the chance of each range: 62% − 35% = 27% that FDV lands between $250M and $500M. The app draws this distribution live.
+- Each rung is its own market on the [pm-AMM](https://www.paradigm.xyz/writing/pm-amm), an automated market maker designed for outcome tokens.
+- A keeper creates ladders, prices their starting odds, settles them from [CoinGecko](https://www.coingecko.com/en/api) pool data at a fixed time, and publishes every input.
 
-The same engine runs **launch ladders** (FDV one day after a token launches) and **price ladders** (an asset's price at a daily or weekly close).
+The same engine runs **launch ladders** (a token's FDV one day after launch) and **price ladders** (an asset's price at a daily close). Daily SOL price ladders run on devnet now; launch ladders are demonstrated on 13 past launches in [replays](#launch-replays).
 
-## Why Prelist
+## Try it in two minutes
 
-- **Price discovery before launch is manual and limited.** Existing pre-launch markets are created and resolved by hand, so they cover only the largest launches.
-- **Settlement should come with receipts.** Rules are fixed before trading opens, and every result can be checked against its source data.
-- **The signal should live where launches happen.** Outcome tokens are Solana SPL tokens, so launchpads, wallets and apps can read and display them.
-- **Solana has no options venue today.** Price ladders give traders simple range and protection positions with a fixed payout.
+1. Open a ladder under **Trading now** on the [home page](https://prelist-markets.vercel.app).
+2. **Connect wallet → Start with a burner wallet.** The burner gets 1,000 test USDC, and Prelist pays its network fees, so it needs no SOL. Phantom, Solflare and Backpack on devnet work too.
+3. Pick a rung and buy YES or NO. The quote is simulated on-chain against the live pool; the trade cancels if the fill would be more than 1% worse.
+4. Switch to **Sell** to sell shares back to the pool before the close.
+5. After the close, the keeper settles the ladder on its own. Open its record under **Evidence**, then claim winnings from **Portfolio**.
+6. Open **Replays** to watch the launch settlement engine run on past Solana launches.
 
-More detail: [product](docs/product.md) · [market rules and math](docs/market-rules.md) · [architecture](docs/architecture.md) · [roadmap](docs/roadmap.md)
+## Settlement you can check
 
-## Status
+Rules are fixed before trading opens ([docs/market-rules.md](docs/market-rules.md), versioned, also at [/rules](https://prelist-markets.vercel.app/rules)). In short:
 
-Pre-release, running on **Solana devnet** with test USDC. Prices track real mainnet market data.
+- **The price** is a time-weighted average of 1-minute closes on the asset's reference pool: 5 minutes before the close for price ladders, 30 minutes for launch ladders. Launch ladders settle on FDV: that price × total supply.
+- **Only trusted pools count:** pools against USDC or USDT, or SOL for launch ladders. A pool against an unknown token can report any liquidity it likes.
+- **Each pool's own exchange rate** is used, never a data provider's USD conversion, so every number can be recomputed from the pool alone. SOL prices are converted with SOL's own pool over the same minutes.
+- **Guards:** a TWAP needs trades in at least half its minutes; thin or missing data falls back to a backup pool, then to manual review. Price ladders are cross-checked against Pyth's on-chain feed (or the backup pool), and a gap above 0.5% holds settlement for review.
+- **Evidence:** every settlement publishes each minute's close, the pools used, every CoinGecko request with its time, and every resolution transaction.
 
-## Stack
+![An evidence record: the settlement window minute by minute, the cross-check and each rung's resolution transaction](docs/images/evidence.png)
 
-| Layer | Technology |
+## Launch replays
+
+[Replays](https://prelist-markets.vercel.app/replay) run the launch settlement engine on 13 well-known Solana launches, from JTO (December 2023) to MET (October 2025). For each one the engine finds the first trade, takes the day-one settlement window, picks the pool, computes the TWAP and FDV, and resolves the ladder Prelist would have opened.
+
+- **8 launches settle**, from DRIFT at $307M to TRUMP at $60.7B. **5 are held for review**, as the live rules would do: JUP, W, CLOUD and PUMP had no trusted pool trading in half the window's minutes, and KMNO traded mostly against SOL at a time when no SOL pool has minute history to convert with.
+- **No hindsight.** Each ladder's starting odds come only from launches that had already settled when it launched (the comparable-launch model in [rules section 7](docs/market-rules.md#7-comparable-launch-model)).
+- **Accuracy.** Those odds score a Brier score of 0.220 over 36 rungs. Lower is better; always guessing 50% scores 0.25.
+- **Auditable.** The CoinGecko inputs are recorded once, with every request and its time, in [`apps/web/src/data/replays.json`](apps/web/src/data/replays.json). The engine reruns on that record whenever a page renders. Where a replay has to differ from a live ladder (no past liquidity, so the pool is the one that traded most), the page says so.
+
+![The ME replay: the ladder it would have opened, the settlement window and every candidate pool](docs/images/replay.png)
+
+## How the CoinGecko API is used
+
+All market data comes from CoinGecko's on-chain (GeckoTerminal) endpoints on Solana mainnet, through the official TypeScript SDK ([`packages/data`](packages/data)). The app credits "Data by CoinGecko API" wherever this data appears.
+
+| Endpoint | What Prelist uses it for |
 |---|---|
-| Web app | Next.js, React, Tailwind CSS, shadcn/ui, TanStack Query |
-| Keeper service | Node.js, Hono |
-| Data | Neon Postgres, Drizzle ORM |
-| Chain | Solana, pm-AMM program and SDK, `@solana/web3.js` |
-| Market data | CoinGecko API |
-| Tooling | pnpm, Turborepo, TypeScript, Vitest |
+| `/onchain/networks/solana/tokens/{address}/pools` | Candidate pools for a token: filters to trusted quotes, picks the reference and backup pools, and decides whether a token has launched |
+| `/onchain/networks/solana/pools/{address}` | Reference pool liquidity at settlement (a guard), the live spot price on ladder pages, and 5-minute snapshots |
+| `/onchain/networks/solana/pools/{address}/ohlcv/minute` | Settlement: the minute closes for each TWAP, in the pool's own quote (`currency=token`), for the reference pool, the backup pool and SOL's pool |
+| `/onchain/networks/solana/pools/{address}/ohlcv/hour` | Seven days of hourly closes for each new ladder's volatility, which sets its strikes and starting odds; in replays, finding each launch's first trade |
+| `/onchain/networks/solana/tokens/{address}` | Total supply, for FDV |
+
+Every request is stored with its endpoint, parameters and fetch time in the settlement's evidence record. Building replays also turned up data issues the rules already handle: some old pools carry a later re-index date as their creation time, SOL's main USDC pools have no minute history before 2026, and several pools quoted in unknown tokens report over $1B of liquidity.
+
+## How Solana is used
+
+- **Markets.** Every rung is a pm-AMM market on Solana devnet (program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y`), created with an absolute end time and seeded with test USDC by the keeper. YES and NO are SPL tokens that wallets and other apps can read.
+- **Trading.** Quotes are exact simulations of the swap against the live pool. Buys, sells and claims are built server-side, signed by the trader's wallet, and always carry a minimum output. Claims for many rungs are packed into as few transactions as fit.
+- **Sponsored fees.** A sponsor key pays network fees and account rent, so a new wallet can trade with no SOL. It only signs transactions the app built.
+- **Wallets.** A browser burner wallet, plus Phantom, Solflare and Backpack through Wallet Standard.
+- **Settlement.** The keeper resolves each rung on-chain after the close; the program refuses resolution before the end time. The Pyth cross-check reads Pyth's on-chain SOL/USD account on mainnet once a minute during the window.
+
+## Why the pm-AMM
+
+A ladder rung asks "will the price be above K at time T?", an outcome that moves like a random walk until T. The pm-AMM is built for exactly that: its liquidity shrinks with the square root of the time left, so a liquidity provider's expected loss is spread evenly over the market's life and can be budgeted in advance. That makes sponsor-funded ladders predictable to fund. Background: [Paradigm, pm-AMM (2024)](https://www.paradigm.xyz/writing/pm-amm).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  CG[CoinGecko API] --> K[Keeper<br/>Railway]
+  PY[Pyth on Solana mainnet] --> K
+  K -- create, resolve --> AMM[pm-AMM markets<br/>Solana devnet]
+  K -- ladders, evidence --> DB[(Neon Postgres)]
+  W[Web app<br/>Vercel] --> DB
+  W -- quotes, trades, claims --> AMM
+  U[Trader's wallet] -- signs --> W
+```
+
+- **`packages/core`** holds every rule in [docs/market-rules.md](docs/market-rules.md) as pure functions: strikes, starting odds, liquidity split, TWAP, guards, resolution, the comparable-launch fit and calibration. No I/O.
+- **The keeper** runs scheduled jobs: create ladders, sample Pyth, take snapshots, settle. Each settlement decision is saved before anything is resolved on-chain, and every job is safe to rerun after a crash.
+- **The web app** reads ladders and evidence from Postgres and live prices from the pools.
+
+More: [architecture](docs/architecture.md) · [product](docs/product.md) · [roadmap](docs/roadmap.md)
+
+## Run it locally
+
+Prerequisites: Node.js 22 or later, pnpm 11, a [Neon](https://neon.tech) Postgres database and a CoinGecko API key (a free demo key works).
+
+```bash
+git clone https://github.com/prelist-markets/prelist.git && cd prelist
+pnpm install
+cp .env.example .env.local
+ln -s ../../.env.local apps/web/.env.local
+```
+
+Fill in `.env.local`: `DATABASE_URL`, a CoinGecko key and `PRELIST_KEEPER_PUBKEY` (below). Then create the tables:
+
+```bash
+pnpm --filter @prelist/db migrate
+```
+
+**Keeper key.** Create a devnet keypair (or use `solana-keygen new`). It is written to `apps/keeper/keeper-keypair.json`, which git ignores. Fund it with devnet SOL from [faucet.solana.com](https://faucet.solana.com) and get test USDC for seeding ladders:
+
+```bash
+pnpm --filter @prelist/keeper exec node -e "const {Keypair}=require('@solana/web3.js');const k=Keypair.generate();require('fs').writeFileSync('keeper-keypair.json',JSON.stringify([...k.secretKey]));console.log(k.publicKey.toBase58())"
+curl -X POST https://pm-amm-devnet.vercel.app/api/faucet -H 'content-type: application/json' -d '{"wallet":"<keeper public key>"}'
+```
+
+In `.env.local`, set `PRELIST_KEEPER_PUBKEY` to the printed public key and `PRELIST_KEEPER_KEYPAIR=keeper-keypair.json` (keeper paths are relative to `apps/keeper`). Then start the keeper and the app in two terminals:
+
+```bash
+pnpm --filter @prelist/keeper start
+```
+
+```bash
+pnpm --filter @prelist/web dev
+```
+
+Create a one-hour SOL ladder and open http://localhost:3000. The running keeper settles it at the close with no further action.
+
+```bash
+pnpm --filter @prelist/keeper create-ladder -- --minutes 60 --budget 60
+```
+
+Optional: `PRELIST_SPONSOR_KEYPAIR` (a second funded devnet key) lets wallets without SOL trade; `AUTO_CREATE=true` keeps a daily SOL ladder open. Every variable is described in [`.env.example`](.env.example).
+
+## Tests
+
+```bash
+pnpm test        # 309 tests across all packages
+pnpm typecheck
+pnpm lint
+```
+
+`packages/core` (146 tests) covers every rule and edge case in the market rules, with reference values computed independently and randomized invariants. The data client is tested on recorded real CoinGecko responses, the database layer on an in-memory Postgres with the real migrations, and the replay engine is pinned to its recorded inputs.
 
 ## Repository layout
 
 ```
 apps/
-  web/        trading app and public pages
-  keeper/     scheduled ladder creation and settlement
+  web/        trading app, evidence, replays, operator page (Next.js)
+  keeper/     ladder creation, Pyth sampling, settlement (Hono, Node.js)
 packages/
   core/       ladder math and settlement rules (pure, fully tested)
   chain/      pm-AMM and Solana client
-  data/       market data client
-  db/         schema and queries
-docs/         product, architecture, market rules
+  data/       CoinGecko client
+  db/         schema, migrations and queries (Drizzle)
+docs/         product, architecture, market rules, roadmap
 ```
+
+| Layer | Technology |
+|---|---|
+| Web app | Next.js, React, Tailwind CSS, shadcn/ui, TanStack Query |
+| Keeper | Node.js, Hono, bundled with esbuild into one file |
+| Data | Neon Postgres, Drizzle ORM |
+| Chain | Solana, pm-AMM program and SDK, `@solana/web3.js`, Wallet Standard |
+| Market data | CoinGecko API, Pyth |
+| Tooling | pnpm, Turborepo, TypeScript, Vitest, Biome |
+
+## Status
+
+Pre-release, built since 1 December 2026 and running on **Solana devnet** with test USDC, while prices track real mainnet data. Known limits, each with a step on the [roadmap](docs/roadmap.md):
+
+- The keeper resolves markets. Rules are fixed and every result is published with its inputs; an on-chain resolver comes next.
+- The pm-AMM is unaudited. Prelist stays on devnet until audits and governance are in place.
+- Total supply is read at settlement time from CoinGecko, which has no historical supply; replays read it today.
 
 ## Credits
 
 - [pm-AMM](https://github.com/sparkfun-labs/pm-amm) by Predict (MIT), program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y`
-- Market data by [CoinGecko](https://www.coingecko.com/)
+- Market data by [CoinGecko API](https://www.coingecko.com/en/api)
+- Cross-check prices by [Pyth](https://www.pyth.network/)
