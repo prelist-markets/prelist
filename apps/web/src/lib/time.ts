@@ -22,6 +22,12 @@ export function formatUtc(iso: string): string {
   return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
 }
 
+/** For past dates in another year: "7 Dec 2023, 16:00 UTC". */
+export function formatUtcDated(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
+}
+
 /** "20:42 UTC" */
 export function formatUtcClock(iso: string): string {
   const d = new Date(iso);

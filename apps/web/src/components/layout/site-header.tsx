@@ -8,7 +8,7 @@ import { ThemeToggle } from "./theme-toggle";
 function SiteHeader({ wallet }: { wallet?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-4 border-line border-b py-4">
-      <div className="flex flex-wrap items-center gap-7">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-7 gap-y-3">
         <Link href="/" aria-label="Prelist home" className="text-foreground no-underline">
           <Logo />
         </Link>
