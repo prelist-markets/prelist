@@ -44,7 +44,7 @@ export interface LadderPositions {
 export interface ActivityItem {
   signature: string;
   at: string;
-  kind: "buy" | "claim";
+  kind: "buy" | "sell" | "claim";
   ladderId: string;
   title: string;
   strike: number | null;
@@ -100,4 +100,42 @@ export function portfolioTotals(portfolio: Portfolio): PortfolioTotals {
     }
   }
   return { value, openCost, openPnl, claimable };
+}
+
+interface CostFill {
+  ladderId: string;
+  rungIndex: number;
+  kind: "buy" | "sell" | "claim";
+  side: Outcome;
+  usdc: bigint;
+  shares: bigint;
+}
+
+/**
+ * Average USDC paid per share still held, for each ladder:rung:side, from trades made through
+ * Prelist in time order. A sale removes shares at the running average, so it leaves the average
+ * unchanged; claims happen after trading and don't affect it.
+ */
+export function averageCosts(fills: readonly CostFill[]): Map<string, number> {
+  const totals = new Map<string, { usdc: bigint; shares: bigint }>();
+  for (const fill of fills) {
+    if (fill.kind === "claim") continue;
+    const key = `${fill.ladderId}:${fill.rungIndex}:${fill.side}`;
+    const total = totals.get(key) ?? { usdc: 0n, shares: 0n };
+    if (fill.kind === "buy") {
+      total.usdc += fill.usdc;
+      total.shares += fill.shares;
+    } else if (total.shares > 0n) {
+      // Shares bought elsewhere and sold here have no recorded cost: never go below zero.
+      const sold = fill.shares < total.shares ? fill.shares : total.shares;
+      total.usdc -= (total.usdc * sold) / total.shares;
+      total.shares -= sold;
+    }
+    totals.set(key, total);
+  }
+  const averages = new Map<string, number>();
+  for (const [key, { usdc, shares }] of totals) {
+    if (shares > 0n) averages.set(key, Number(usdc) / Number(shares));
+  }
+  return averages;
 }

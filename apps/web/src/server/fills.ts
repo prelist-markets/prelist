@@ -2,7 +2,7 @@ import "server-only";
 import { readMarkets, rungMints, tokenChanges } from "@prelist/chain";
 import { type NewFill, recordFills, rungsByMarket } from "@prelist/db";
 import { PublicKey } from "@solana/web3.js";
-import { getChain, getDb, keeperAuthority } from "./clients";
+import { getChain, getDb, getHistoryConnection, keeperAuthority } from "./clients";
 import { getSponsor } from "./sponsor";
 
 /**
@@ -11,7 +11,7 @@ import { getSponsor } from "./sponsor";
  */
 export async function recordFillsFor(signature: string): Promise<void> {
   const context = getChain();
-  const tx = await context.connection.getTransaction(signature, {
+  const tx = await getHistoryConnection().getTransaction(signature, {
     commitment: "confirmed",
     maxSupportedTransactionVersion: 0,
   });
@@ -48,7 +48,7 @@ export async function recordFillsFor(signature: string): Promise<void> {
 
   const rows: NewFill[] = [];
   const bought = moves.filter((move) => move.yes > 0n || move.no > 0n);
-  // A Prelist buy touches one rung; anything else isn't ours to interpret.
+  // A Prelist buy or sale touches one rung; anything else isn't ours to interpret.
   if (bought.length === 1 && usdc < 0n) {
     const [{ rung, yes, no }] = bought as [(typeof bought)[number]];
     rows.push({
@@ -70,6 +70,22 @@ export async function recordFillsFor(signature: string): Promise<void> {
       burned.map((move) => new PublicKey(move.rung.marketAddress)),
       keeperAuthority(),
     );
+    const [only] = burned;
+    if (burned.length === 1 && only && !markets[0]?.winner) {
+      // Shares given up on an open rung for USDC: a sale back to the pool, one side only.
+      const { rung, yes, no } = only;
+      if (yes < 0n !== no < 0n) {
+        rows.push({
+          ...base,
+          ladderId: rung.ladderId,
+          rungIndex: rung.index,
+          kind: "sell",
+          side: yes < 0n ? "YES" : "NO",
+          usdc,
+          shares: -(yes < 0n ? yes : no),
+        });
+      }
+    }
     burned.forEach(({ rung, yes, no }, i) => {
       const winner = markets[i]?.winner;
       if (!winner) return;

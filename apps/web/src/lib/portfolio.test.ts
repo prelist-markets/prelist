@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { Outcome } from "./ladder";
 import type { Portfolio, PositionView } from "./portfolio";
-import { portfolioTotals } from "./portfolio";
+import { averageCosts, portfolioTotals } from "./portfolio";
 
 const position = (overrides: Partial<PositionView>): PositionView => ({
   rungIndex: 0,
@@ -65,5 +66,65 @@ describe("portfolioTotals", () => {
     );
     expect(totals.value).toBe(0);
     expect(totals.openPnl).toBeNull();
+  });
+});
+
+describe("averageCosts", () => {
+  const fill = (
+    kind: "buy" | "sell" | "claim",
+    usdc: number,
+    shares: number,
+    side: Outcome = "YES",
+  ) => ({
+    ladderId: "l",
+    rungIndex: 0,
+    kind,
+    side,
+    usdc: BigInt(usdc),
+    shares: BigInt(shares),
+  });
+
+  it("averages buys", () => {
+    const costs = averageCosts([
+      fill("buy", 10_000_000, 20_000_000),
+      fill("buy", 30_000_000, 20_000_000),
+    ]);
+    expect(costs.get("l:0:YES")).toBe(1);
+  });
+
+  it("keeps the average after a partial sale", () => {
+    const costs = averageCosts([
+      fill("buy", 10_000_000, 20_000_000),
+      fill("sell", 7_000_000, 5_000_000),
+      fill("buy", 15_000_000, 15_000_000),
+    ]);
+    // 15 shares left at 0.50 (7.50) plus 15 at 1.00 (15.00): 22.50 over 30 shares.
+    expect(costs.get("l:0:YES")).toBeCloseTo(0.75, 12);
+  });
+
+  it("drops a side sold out completely, and ignores claims", () => {
+    const costs = averageCosts([
+      fill("buy", 10_000_000, 20_000_000),
+      fill("sell", 9_000_000, 20_000_000),
+      fill("claim", 1_000_000, 1_000_000),
+    ]);
+    expect(costs.has("l:0:YES")).toBe(false);
+  });
+
+  it("never goes negative when selling shares bought elsewhere", () => {
+    const costs = averageCosts([
+      fill("buy", 5_000_000, 10_000_000),
+      fill("sell", 30_000_000, 40_000_000),
+    ]);
+    expect(costs.has("l:0:YES")).toBe(false);
+  });
+
+  it("keeps sides apart", () => {
+    const costs = averageCosts([
+      fill("buy", 10_000_000, 20_000_000),
+      fill("sell", 1_000_000, 5_000_000, "NO"),
+    ]);
+    expect(costs.get("l:0:YES")).toBe(0.5);
+    expect(costs.has("l:0:NO")).toBe(false);
   });
 });

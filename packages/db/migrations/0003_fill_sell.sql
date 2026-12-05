@@ -1,0 +1,1 @@
+ALTER TYPE "public"."fill_kind" ADD VALUE 'sell' BEFORE 'claim';

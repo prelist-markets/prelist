@@ -55,24 +55,29 @@ export interface LiveResponse {
   live: LiveState;
 }
 
+/** Buy shares with test USDC, or sell shares back to the rung's pool for test USDC. */
+export type TradeAction = "buy" | "sell";
+
 export interface QuoteRequest {
   ladderId: string;
   rungIndex: number;
   side: TradeSide;
-  /** Human USDC, up to 6 decimals, as typed. */
+  action: TradeAction;
+  /** Up to 6 decimals, as typed: USDC to spend on a buy, shares to sell on a sale. */
   amount: string;
   /** Connected wallet; quotes simulate as the keeper until one is connected. */
   trader?: string;
 }
 
 export interface Quote {
+  action: TradeAction;
+  /** Raw 6-decimal token amounts as strings: USDC in and shares out on a buy, the reverse on a sale. */
   amountIn: string;
-  /** Raw 6-decimal token amounts as strings. */
   output: string;
   minOutput: string;
   slippageBps: number;
   feeUsdc: number;
-  /** USDC per share after the fee. */
+  /** USDC per share after the fee: paid on a buy, received on a sale. */
   averagePrice: number;
   quotedAt: number;
 }
@@ -105,7 +110,10 @@ export function isTradable(ladder: LadderView, now: number): boolean {
   return ladder.status === "open" && now < Date.parse(ladder.settleTime) - CLOSE_BUFFER_MS;
 }
 
-/** Human USDC string to raw base units; null for anything that isn't a plain positive amount. */
+/**
+ * Human amount of a 6-decimal token (test USDC or shares) to raw base units; null for anything
+ * that isn't a plain positive amount.
+ */
 export function toRawUsdc(amount: string): bigint | null {
   const match = /^(\d{1,9})(?:\.(\d{0,6}))?$/.exec(amount.trim());
   if (!match) return null;

@@ -70,7 +70,7 @@ function explainSend(error: unknown): TradeError {
     );
   }
   if (chain.is("insufficientBalance") || /insufficient (funds|lamports)/i.test(text)) {
-    return new TradeError("balance", "Not enough test USDC in this wallet.", 409);
+    return new TradeError("balance", "Not enough test USDC or shares in this wallet.", 409);
   }
   if (chain.is("marketExpired")) {
     return new TradeError("closed", "Trading closed before the trade landed.", 409);

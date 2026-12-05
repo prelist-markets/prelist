@@ -5,6 +5,7 @@ import {
   quoteSwap,
   SWAP_FEE_BPS,
   swapInstructions,
+  tokenBalances,
   unsignedTransaction,
 } from "@prelist/chain";
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
@@ -32,7 +33,10 @@ export class TradeError extends Error {
   }
 }
 
-const MAX_TRADE_USDC = 10_000n * 1_000_000n;
+const RAW = 1_000_000n;
+const MAX_TRADE_USDC = 10_000n * RAW;
+/** Below this a sale returns fractions of a cent, mostly lost to rounding. */
+const MIN_SELL_SHARES = RAW / 100n;
 
 const publicKey = z.string().refine((value) => {
   try {
@@ -46,6 +50,7 @@ export const quoteRequest = z.object({
   ladderId: z.string().uuid(),
   rungIndex: z.number().int().min(0).max(31),
   side: z.enum(["yes", "no"]),
+  action: z.enum(["buy", "sell"]).default("buy"),
   amount: z.string().max(20),
   trader: publicKey.optional(),
 });
@@ -70,16 +75,48 @@ async function resolveSwap(input: z.infer<typeof quoteRequest>): Promise<Resolve
   const rung = ladder.rungs[position];
   if (!rung) throw new TradeError("not_found", "This rung doesn't exist.", 404);
 
+  const sell = input.action === "sell";
   const amountIn = toRawUsdc(input.amount);
-  if (amountIn === null) throw new TradeError("amount", "Enter an amount in USDC.");
-  if (amountIn < 1_000_000n) throw new TradeError("amount", "The smallest trade is 1 USDC.");
-  if (amountIn > MAX_TRADE_USDC)
-    throw new TradeError("amount", "The largest trade is 10,000 USDC.");
+  if (sell) {
+    if (amountIn === null) throw new TradeError("amount", "Enter a number of shares.");
+    if (amountIn < MIN_SELL_SHARES) {
+      throw new TradeError("amount", "The smallest sale is 0.01 shares.");
+    }
+    if (!input.trader) throw new TradeError("wallet", "Connect a wallet to sell.", 401);
+  } else {
+    if (amountIn === null) throw new TradeError("amount", "Enter an amount in USDC.");
+    if (amountIn < RAW) throw new TradeError("amount", "The smallest trade is 1 USDC.");
+    if (amountIn > MAX_TRADE_USDC) {
+      throw new TradeError("amount", "The largest trade is 10,000 USDC.");
+    }
+  }
 
   const market = (await getMarkets(ladder))[position];
   if (!market || market.resolved) {
     throw new TradeError("closed", "This rung is no longer trading.", 409);
   }
+
+  if (sell && input.trader) {
+    // Checked up front: a failed simulation can't say which token was short.
+    const mint = input.side === "yes" ? market.yesMint : market.noMint;
+    const held = (await tokenBalances(getChain(), new PublicKey(input.trader), [mint])).get(
+      mint.toBase58(),
+    );
+    if ((held ?? 0n) < amountIn) {
+      throw new TradeError(
+        "shares",
+        `You hold ${formatRaw(held ?? 0n)} ${input.side.toUpperCase()} shares on this rung.`,
+      );
+    }
+  }
+
+  const direction = sell
+    ? input.side === "yes"
+      ? "yesToUsdc"
+      : "noToUsdc"
+    : input.side === "yes"
+      ? "usdcToYes"
+      : "usdcToNo";
   return {
     ladder,
     swap: {
@@ -87,17 +124,28 @@ async function resolveSwap(input: z.infer<typeof quoteRequest>): Promise<Resolve
       marketAuthority: market.authority,
       yesMint: market.yesMint,
       noMint: market.noMint,
-      direction: input.side === "yes" ? "usdcToYes" : "usdcToNo",
+      direction,
       amountIn,
     },
   };
 }
 
-function explain(error: unknown): never {
+function formatRaw(raw: bigint): string {
+  const whole = raw / RAW;
+  const cents = ((raw % RAW) / 10_000n).toString().padStart(2, "0");
+  return `${whole.toLocaleString("en-US")}.${cents}`;
+}
+
+function explain(error: unknown, action: "buy" | "sell"): never {
   if (error instanceof TradeError) throw error;
   if (error instanceof ChainError) {
     if (error.is("insufficientBalance") || error.logs.some((l) => /insufficient funds/i.test(l))) {
-      throw new TradeError("balance", "Not enough test USDC in this wallet.");
+      throw new TradeError(
+        action === "sell" ? "shares" : "balance",
+        action === "sell"
+          ? "Not enough shares in this wallet."
+          : "Not enough test USDC in this wallet.",
+      );
     }
     if (error.is("marketExpired")) {
       throw new TradeError("closed", "Trading on this ladder has closed.", 409);
@@ -122,18 +170,33 @@ export async function quoteTrade(input: z.infer<typeof quoteRequest>): Promise<Q
     const payer = input.trader ? getSponsor()?.publicKey : undefined;
     const quote = await quoteSwap(getChain(), { ...swap, trader, ...(payer ? { payer } : {}) });
     if (quote.output <= 0n) throw new TradeError("liquidity", "This amount is too small to fill.");
-    const fee = (swap.amountIn * BigInt(SWAP_FEE_BPS)) / 10_000n;
-    return {
+    const base = {
+      action: input.action,
       amountIn: swap.amountIn.toString(),
       output: quote.output.toString(),
       minOutput: minimumOutput(quote, SLIPPAGE_BPS).toString(),
       slippageBps: SLIPPAGE_BPS,
-      feeUsdc: Number(fee) / 1e6,
-      averagePrice: Number(swap.amountIn - fee) / Number(quote.output),
       quotedAt: Date.now(),
     };
+    const feeBps = BigInt(SWAP_FEE_BPS);
+    if (input.action === "sell") {
+      // The fee comes off the curve's USDC output, so the net output is 98% of the gross.
+      const fee = (quote.output * feeBps) / (10_000n - feeBps);
+      return {
+        ...base,
+        feeUsdc: Number(fee) / 1e6,
+        averagePrice: Number(quote.output) / Number(swap.amountIn),
+      };
+    }
+    // On a buy the fee comes off the USDC going in.
+    const fee = (swap.amountIn * feeBps) / 10_000n;
+    return {
+      ...base,
+      feeUsdc: Number(fee) / 1e6,
+      averagePrice: Number(swap.amountIn - fee) / Number(quote.output),
+    };
   } catch (error) {
-    explain(error);
+    explain(error, input.action);
   }
 }
 
@@ -172,6 +235,6 @@ export async function buildTrade(input: z.infer<typeof tradeRequest>): Promise<T
     }
     return { transaction, sponsored: sponsor !== null, blockhash, lastValidBlockHeight };
   } catch (error) {
-    explain(error);
+    explain(error, input.action);
   }
 }

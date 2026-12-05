@@ -6,16 +6,17 @@ import {
   rungMints,
   tokenBalances,
 } from "@prelist/chain";
-import { type Fill, fillsFor, tradableRungs } from "@prelist/db";
+import { fillsFor, tradableRungs } from "@prelist/db";
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { z } from "zod";
 import type { LadderView, Outcome } from "@/lib/ladder";
-import type {
-  ActivityItem,
-  ClaimTransactions,
-  LadderPositions,
-  Portfolio,
-  PositionView,
+import {
+  type ActivityItem,
+  averageCosts,
+  type ClaimTransactions,
+  type LadderPositions,
+  type Portfolio,
+  type PositionView,
 } from "@/lib/portfolio";
 import { memo } from "./cache";
 import { getChain, getDb } from "./clients";
@@ -80,24 +81,6 @@ function positionValue(state: PositionView["state"], shares: number, price: numb
   if (state === "lost") return 0;
   if (state === "open" && price !== null) return shares * price;
   return null;
-}
-
-/** USDC paid per share for each ladder:rung:side, from buys made through Prelist. */
-function averageCosts(fills: Fill[]): Map<string, number> {
-  const totals = new Map<string, { usdc: bigint; shares: bigint }>();
-  for (const fill of fills) {
-    if (fill.kind !== "buy") continue;
-    const key = `${fill.ladderId}:${fill.rungIndex}:${fill.side}`;
-    const total = totals.get(key) ?? { usdc: 0n, shares: 0n };
-    total.usdc += fill.usdc;
-    total.shares += fill.shares;
-    totals.set(key, total);
-  }
-  const averages = new Map<string, number>();
-  for (const [key, { usdc, shares }] of totals) {
-    if (shares > 0n) averages.set(key, Number(usdc) / Number(shares));
-  }
-  return averages;
 }
 
 /**

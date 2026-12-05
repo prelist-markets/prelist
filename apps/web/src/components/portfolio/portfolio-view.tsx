@@ -33,6 +33,8 @@ import { cn } from "@/lib/utils";
 
 const REFRESH_MS = 10_000;
 
+const ACTIVITY_VERB = { buy: "Bought", sell: "Sold", claim: "Claimed" } as const;
+
 // Phones keep position, value and result; the cost breakdown joins from sm up.
 const GRID =
   "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 sm:grid-cols-[minmax(0,2.2fr)_repeat(5,minmax(0,1fr))]";
@@ -320,7 +322,7 @@ function Activity({ items }: { items: ActivityItem[] }) {
             <span className="flex min-w-0 items-center gap-2.5">
               <OutcomeTag side={item.side === "YES" ? "yes" : "no"} />
               <span className="truncate">
-                {item.kind === "buy" ? "Bought" : "Claimed"}{" "}
+                {ACTIVITY_VERB[item.kind]}{" "}
                 <Num value={item.shares}>{formatShares(item.shares)}</Num> on{" "}
                 {item.strike === null ? (
                   item.title
@@ -331,7 +333,7 @@ function Activity({ items }: { items: ActivityItem[] }) {
             </span>
             <span className="flex items-center gap-4">
               <Num value={item.usdc} className={item.kind === "claim" ? "text-yes" : undefined}>
-                {item.kind === "claim" ? `+${formatUsd(item.usdc)}` : formatUsd(-item.usdc)}
+                {item.kind === "buy" ? formatUsd(-item.usdc) : `+${formatUsd(item.usdc)}`}
               </Num>
               <span className="num text-muted-foreground text-xs">{formatUtc(item.at)}</span>
               <a

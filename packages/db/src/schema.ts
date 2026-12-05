@@ -161,7 +161,7 @@ export const evidence = pgTable("evidence", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const fillKind = pgEnum("fill_kind", ["buy", "claim"]);
+export const fillKind = pgEnum("fill_kind", ["buy", "sell", "claim"]);
 
 /**
  * A wallet's trades and claims made through Prelist, read from the confirmed transaction's token
@@ -178,11 +178,11 @@ export const fills = pgTable(
       .references(() => ladders.id, { onDelete: "cascade" }),
     rungIndex: integer("rung_index").notNull(),
     kind: fillKind("kind").notNull(),
-    /** The side bought, or the winning side claimed. */
+    /** The side bought or sold, or the winning side claimed. */
     side: outcome("side").notNull(),
-    /** Test USDC base units: paid for a buy, received for a claim. */
+    /** Test USDC base units: paid for a buy, received for a sale or a claim. */
     usdc: bigint("usdc", { mode: "bigint" }).notNull(),
-    /** Share base units: received for a buy, redeemed for a claim. */
+    /** Share base units: received for a buy, given up for a sale or a claim. */
     shares: bigint("shares", { mode: "bigint" }).notNull(),
     blockTime: timestamp("block_time", { withTimezone: true }).notNull(),
   },
