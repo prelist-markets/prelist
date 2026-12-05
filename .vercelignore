@@ -1,0 +1,13 @@
+# Never upload local notes, keys or secrets.
+.local
+.claude
+CLAUDE.md
+.env*
+!.env.example
+*.pem
+*.key
+*-keypair.json
+**/node_modules
+**/.next
+**/dist
+**/.turbo
