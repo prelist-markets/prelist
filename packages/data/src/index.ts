@@ -6,6 +6,8 @@ export { DataError, isTransient } from "./errors";
 export { NETWORK } from "./network";
 export type { PoolSnapshot } from "./pools";
 export { getPool, tokenPools } from "./pools";
+export type { OhlcvPoint, ReplayInputs, ReplayPool } from "./replay";
+export { recordReplayInputs } from "./replay";
 export type { SettlementData, SettlementRequest } from "./settlement";
 export { collectSettlementData } from "./settlement";
 export type { TokenSnapshot } from "./token";
