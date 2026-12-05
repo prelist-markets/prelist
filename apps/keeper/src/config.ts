@@ -6,6 +6,8 @@ const schema = z.object({
   PRELIST_KEEPER_KEYPAIR: z.string().min(1),
   /** Devnet RPC where the pm-AMM markets live. */
   SOLANA_RPC_URL: z.url().default("https://api.devnet.solana.com"),
+  /** Devnet RPC that keeps transaction history; some providers' devnet nodes don't serve it. */
+  SOLANA_HISTORY_RPC_URL: z.url().default("https://api.devnet.solana.com"),
   /** Mainnet RPC for reading Pyth's on-chain prices (OrbitFlare or Helius in production). */
   MAINNET_RPC_URL: z.url().default("https://api.mainnet-beta.solana.com"),
   PORT: z.coerce.number().int().positive().default(8787),

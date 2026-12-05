@@ -12,7 +12,12 @@ import {
 import { type Connection, type Keypair, PublicKey } from "@solana/web3.js";
 import { type ChainPort, MarketNotExpiredError } from "../ports";
 
-export function createChainAdapter(connection: Connection, keypair: Keypair): ChainPort {
+/** `history` answers signature lookups, for RPCs whose devnet nodes keep no transaction history. */
+export function createChainAdapter(
+  connection: Connection,
+  keypair: Keypair,
+  history: Connection = connection,
+): ChainPort {
   const context = createChainContext(connection, DEVNET);
   const authority = keypair.publicKey;
 
@@ -21,18 +26,14 @@ export function createChainAdapter(connection: Connection, keypair: Keypair): Ch
 
   /** The first transaction touching the market is the one that created it. */
   const creationSignature = async (market: PublicKey): Promise<string> => {
-    const signatures = await connection.getSignaturesForAddress(
-      market,
-      { limit: 1000 },
-      "confirmed",
-    );
+    const signatures = await history.getSignaturesForAddress(market, { limit: 1000 }, "confirmed");
     const first = signatures.at(-1);
     if (!first) throw new Error(`no transactions found for ${market.toBase58()}`);
     return first.signature;
   };
 
   const latestSignature = async (market: PublicKey): Promise<string> => {
-    const [latest] = await connection.getSignaturesForAddress(market, { limit: 1 }, "confirmed");
+    const [latest] = await history.getSignaturesForAddress(market, { limit: 1 }, "confirmed");
     if (!latest) throw new Error(`no transactions found for ${market.toBase58()}`);
     return latest.signature;
   };
