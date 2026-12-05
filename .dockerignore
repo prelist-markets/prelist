@@ -1,0 +1,13 @@
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+.git
+.local
+.claude
+CLAUDE.md
+.env*
+!.env.example
+*.pem
+*.key
+*-keypair.json
