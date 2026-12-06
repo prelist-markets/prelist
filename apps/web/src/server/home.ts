@@ -1,7 +1,7 @@
 import "server-only";
 import { impliedDistribution, type PriceRange } from "@prelist/core";
 import { listLadders } from "@prelist/db";
-import type { LadderStatus, LadderView, Outcome } from "@/lib/ladder";
+import type { LadderStatus, LadderView, LaunchInfo, Outcome } from "@/lib/ladder";
 import { memo } from "./cache";
 import { getDb } from "./clients";
 import { getEvidenceView, windowMinutes, windowRows } from "./evidence";
@@ -10,6 +10,8 @@ import { getLadderView, getLiveState } from "./ladders";
 const SETTLED_SHOWN = 8;
 
 export interface ListRung {
+  /** The rung's on-chain index, which live prices are keyed by. */
+  index: number;
   strike: number;
   /** Live YES price; null once trading has closed. */
   yesPrice: number | null;
@@ -35,6 +37,7 @@ export interface LadderListItem {
   likely: PriceRange | null;
   spot: number | null;
   settlementValue: number | null;
+  launch: LaunchInfo | null;
 }
 
 function toItem(
@@ -44,6 +47,7 @@ function toItem(
 ): LadderListItem {
   const strikes = ladder.rungs.map((rung) => rung.strike);
   const rungs = ladder.rungs.map((rung, i) => ({
+    index: rung.index,
     strike: rung.strike,
     yesPrice: prices[i] ?? null,
     outcome: rung.outcome,
@@ -72,6 +76,7 @@ function toItem(
     likely,
     spot,
     settlementValue: ladder.settlementValue,
+    launch: ladder.launch,
   };
 }
 

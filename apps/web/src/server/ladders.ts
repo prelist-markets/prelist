@@ -3,7 +3,8 @@ import { type MarketState, marginalYesPrice, readMarkets } from "@prelist/chain"
 import { getPool } from "@prelist/data";
 import { getLadder } from "@prelist/db";
 import { PublicKey } from "@solana/web3.js";
-import type { LadderView, LiveRung, LiveState } from "@/lib/ladder";
+import { z } from "zod";
+import type { LadderView, LaunchInfo, LiveRung, LiveState } from "@/lib/ladder";
 import { memo } from "./cache";
 import { getChain, getData, getDb, keeperAuthority } from "./clients";
 
@@ -46,6 +47,7 @@ export const getLadderView = memo(
           resolveSignature: rung.resolveSignature,
         }))
         .sort((a, b) => a.strike - b.strike),
+      launch: ladder.kind === "launch" ? launchInfo(ladder.model) : null,
     };
   },
 );
@@ -102,3 +104,32 @@ export async function getLiveState(ladder: LadderView): Promise<LiveState> {
     spot,
   };
 }
+
+/** The launch facts a launch ladder's model recorded when it opened (keeper LaunchLadderModel). */
+function launchInfo(model: Record<string, unknown>): LaunchInfo | null {
+  const parsed = launchModel.safeParse(model);
+  if (!parsed.success) return null;
+  const { launchTime, launchSource, median, spread, basis } = parsed.data;
+  const ratios = (basis.compRatios ?? []).map((c) => c.ratio);
+  return {
+    launchTime: new Date(launchTime * 1000).toISOString(),
+    source: launchSource,
+    saleFdvUsd: basis.saleFdvUsd,
+    median,
+    spread,
+    comps: basis.comps,
+    ratioRange: ratios.length > 0 ? [Math.min(...ratios), Math.max(...ratios)] : null,
+  };
+}
+
+const launchModel = z.object({
+  launchTime: z.number(),
+  launchSource: z.string(),
+  median: z.number(),
+  spread: z.number(),
+  basis: z.object({
+    saleFdvUsd: z.number().nullable(),
+    comps: z.number(),
+    compRatios: z.array(z.object({ name: z.string(), ratio: z.number() })).optional(),
+  }),
+});

@@ -46,12 +46,19 @@ export function LadderRules({ ladder }: { ladder: LadderView }) {
             total supply. If the token hasn't launched by then, every rung settles No.
           </Rule>
         )}
-        <Rule title="Cross-check">
-          {ladder.hasPythFeed
-            ? `Compared with Pyth's ${ladder.assetSymbol}/USD feed over the same minutes.`
-            : "Compared with the next-deepest trusted pool over the same minutes."}{" "}
-          A gap above 0.5% holds settlement for review.
-        </Rule>
+        {ladder.kind === "price" ? (
+          <Rule title="Cross-check">
+            {ladder.hasPythFeed
+              ? `Compared with Pyth's ${ladder.assetSymbol}/USD feed over the same minutes.`
+              : "Compared with the next-deepest trusted pool over the same minutes."}{" "}
+            A gap above 0.5% holds settlement for review.
+          </Rule>
+        ) : (
+          <Rule title="Which pool">
+            The deepest {ladder.assetSymbol} pool against USDC, USDT or SOL at {close}. Below
+            $10,000 of liquidity, the next-deepest pool is used instead.
+          </Rule>
+        )}
         <Rule title="Evidence and payout">
           Every input, timestamp and transaction is published at settlement. Each winning share pays
           1 USDC; claim from{" "}

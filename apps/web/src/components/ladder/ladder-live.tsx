@@ -4,6 +4,7 @@ import { impliedDistribution, type PriceRange } from "@prelist/core";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
+import { LiveForecast } from "@/components/charts/live-forecast";
 import { SourceNote } from "@/components/layout/data-attribution";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -11,6 +12,7 @@ import { Num } from "@/components/ui/num";
 import { Panel } from "@/components/ui/panel";
 import { Segmented } from "@/components/ui/segmented";
 import { Stat, StatList } from "@/components/ui/stat";
+import type { ForecastPoint } from "@/lib/forecast";
 import { formatChance, formatTokenAmount } from "@/lib/format";
 import {
   isTradable,
@@ -21,7 +23,7 @@ import {
   strikeFormat,
   type TradeSide,
 } from "@/lib/ladder";
-import { formatAge, formatCountdown, formatUtcClock, shortAddress } from "@/lib/time";
+import { formatAge, formatCountdown, formatUtc, formatUtcClock, shortAddress } from "@/lib/time";
 import { Distribution, rangeContains } from "./distribution";
 import { RangePanel } from "./range-panel";
 import { RungTable, type Selection } from "./rung-table";
@@ -109,10 +111,12 @@ function ClosedPanel({
 export function LadderLive({
   ladder,
   initial,
+  history,
   serverNow,
 }: {
   ladder: LadderView;
   initial: LiveState | null;
+  history: ForecastPoint[];
   serverNow: number;
 }) {
   const now = useNow(serverNow);
@@ -214,6 +218,12 @@ export function LadderLive({
               <Num value={spot}>{fmt.strike(spot)}</Num>
             </Stat>
           ) : null}
+          {ladder.launch ? (
+            <Stat label="Launches">{formatUtc(ladder.launch.launchTime).split(",")[0]}</Stat>
+          ) : null}
+          {ladder.launch?.saleFdvUsd ? (
+            <Stat label="Sale FDV">{fmt.strike(ladder.launch.saleFdvUsd)}</Stat>
+          ) : null}
           <Stat label={tradable ? "Trading closes in" : "Closed at"}>
             {tradable
               ? formatCountdown(Date.parse(ladder.settleTime) - now)
@@ -227,6 +237,18 @@ export function LadderLive({
           ) : null}
           <Stat label="Seed liquidity">{formatTokenAmount(liquidity, { priceUsd: 1 })} USDC</Stat>
         </StatList>
+        {ladder.launch ? (
+          <SourceNote>
+            Starting odds from {ladder.launch.comps} past sales on{" "}
+            <a href={ladder.launch.source} className="text-inherit" target="_blank" rel="noopener">
+              {new URL(ladder.launch.source).hostname}
+            </a>
+            {ladder.launch.ratioRange
+              ? `, which traded at ${ladder.launch.ratioRange[0].toFixed(1)}–${ladder.launch.ratioRange[1].toFixed(1)}× their sale price a day after launch`
+              : ""}
+            .
+          </SourceNote>
+        ) : null}
         {live?.spot && ladder.referencePool ? (
           <SourceNote>
             Spot from the reference pool{" "}
@@ -235,6 +257,12 @@ export function LadderLive({
           </SourceNote>
         ) : null}
       </section>
+
+      {history.length > 0 || tradable ? (
+        <Panel aria-label="Forecast over time" className="px-4 py-4 sm:px-5">
+          <LiveForecast ladder={ladder} history={history} tradable={tradable} height={240} />
+        </Panel>
+      ) : null}
 
       {!live ? (
         <Notice title="Live prices are unavailable right now">
@@ -323,7 +351,9 @@ export function LadderLive({
           <SourceNote>
             {spot !== null && likely && distribution.ranges.some((r) => rangeContains(r, spot))
               ? `The brighter bar holds ${ladder.assetSymbol}'s current price. Pick a middle bar to bet on that range. Rung odds from the pm-AMM; spot`
-              : "Pick a middle bar to bet on that range. Rung odds from the pm-AMM; spot"}
+              : ladder.kind === "launch"
+                ? "Pick a middle bar to bet on that range. Rung odds from the pm-AMM."
+                : "Pick a middle bar to bet on that range. Rung odds from the pm-AMM; spot"}
           </SourceNote>
         </Panel>
       ) : distribution && !distribution.ordered && tradable ? (

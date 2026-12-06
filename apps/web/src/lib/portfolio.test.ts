@@ -23,6 +23,7 @@ const portfolio = (positions: PositionView[], claimable = 0): Portfolio => ({
     {
       ladder: {
         id: "l",
+        kind: "price",
         title: "SOL",
         assetSymbol: "SOL",
         settleTime: "2026-12-04T05:53:00.000Z",

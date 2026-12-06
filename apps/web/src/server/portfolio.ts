@@ -149,6 +149,7 @@ export const getPortfolio = memo(
       ladders.push({
         ladder: {
           id: ladder.id,
+          kind: ladder.kind,
           title: ladder.title,
           assetSymbol: ladder.assetSymbol,
           settleTime: ladder.settleTime,
@@ -171,6 +172,7 @@ export const getPortfolio = memo(
           at: fill.blockTime.toISOString(),
           kind: fill.kind,
           ladderId: fill.ladderId,
+          ladderKind: ladder?.kind ?? "price",
           title: ladder?.title ?? "Ladder",
           strike: ladder?.rungs.find((rung) => rung.index === fill.rungIndex)?.strike ?? null,
           side: fill.side,

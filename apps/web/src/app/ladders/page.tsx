@@ -34,7 +34,8 @@ function LiveCard({ item, serverNow }: { item: LadderListItem; serverNow: number
       <div className="flex items-start justify-between gap-4 border-line border-b px-5 py-4">
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="font-medium">
-            {item.assetSymbol} on {formatUtc(item.settleTime)}
+            {item.kind === "launch" ? `${item.assetSymbol} FDV` : item.assetSymbol} on{" "}
+            {formatUtc(item.settleTime)}
           </span>
           <span className="num text-muted-foreground text-xs">
             {item.rungs.length} rungs, {strikeSpan(item)}
@@ -97,7 +98,8 @@ function SettledRow({ item }: { item: LadderListItem }) {
         className="flex min-w-0 flex-col gap-0.5 text-foreground no-underline hover:underline"
       >
         <span className="truncate font-medium">
-          {item.assetSymbol} on {formatUtc(item.settleTime)}
+          {item.kind === "launch" ? `${item.assetSymbol} FDV` : item.assetSymbol} on{" "}
+          {formatUtc(item.settleTime)}
         </span>
         <span className="num text-muted-foreground text-xs">
           {item.rungs.filter((r) => r.outcome === "YES").length} YES,{" "}

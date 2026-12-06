@@ -34,6 +34,21 @@ export interface LadderView {
   settlementValue: number | null;
   /** Rungs in ascending strike order. */
   rungs: RungView[];
+  /** Launch ladders only: the launch and where the starting odds came from. */
+  launch: LaunchInfo | null;
+}
+
+export interface LaunchInfo {
+  /** ISO time of the announced launch. */
+  launchTime: string;
+  /** Where the launch time was announced. */
+  source: string;
+  saleFdvUsd: number | null;
+  median: number;
+  spread: number;
+  comps: number;
+  /** Lowest and highest comp day-one ÷ sale price. */
+  ratioRange: [number, number] | null;
 }
 
 export interface LiveRung {

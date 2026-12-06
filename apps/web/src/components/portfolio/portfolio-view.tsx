@@ -13,13 +13,8 @@ import { Stat, StatList } from "@/components/ui/stat";
 import { useTrader } from "@/components/wallet/trader";
 import { useWalletUi } from "@/components/wallet/wallet-provider";
 import { ApiFailure, getJson, postJson } from "@/lib/api";
-import {
-  formatOdds,
-  formatSettlementValue,
-  formatShares,
-  formatStrike,
-  formatUsd,
-} from "@/lib/format";
+import { formatOdds, formatSettlementValue, formatShares, formatUsd } from "@/lib/format";
+import { strikeFormat } from "@/lib/ladder";
 import {
   type ActivityItem,
   type ClaimTransactions,
@@ -162,7 +157,8 @@ function LadderCard({ entry, now }: { entry: LadderPositions; now: number }) {
             href={`/l/${ladder.id}`}
             className="font-semibold text-foreground no-underline hover:underline"
           >
-            {ladder.assetSymbol} on {formatUtc(ladder.settleTime)}
+            {ladder.kind === "launch" ? `${ladder.assetSymbol} FDV` : ladder.assetSymbol} on{" "}
+            {formatUtc(ladder.settleTime)}
           </Link>
           <span className="num text-muted-foreground text-xs">{ladderStatus(entry, now)}</span>
         </div>
@@ -177,13 +173,17 @@ function LadderCard({ entry, now }: { entry: LadderPositions; now: number }) {
         <span className="text-right">P&L</span>
       </div>
       {positions.map((position) => (
-        <PositionRow key={`${position.rungIndex}:${position.side}`} position={position} />
+        <PositionRow
+          key={`${position.rungIndex}:${position.side}`}
+          position={position}
+          kind={ladder.kind}
+        />
       ))}
     </Panel>
   );
 }
 
-function PositionRow({ position }: { position: PositionView }) {
+function PositionRow({ position, kind }: { position: PositionView; kind: "price" | "launch" }) {
   const side = position.side === "YES" ? "yes" : "no";
   const average =
     position.cost !== null && position.shares > 0 ? position.cost / position.shares : null;
@@ -202,7 +202,7 @@ function PositionRow({ position }: { position: PositionView }) {
         <OutcomeTag side={side} className={position.state === "lost" ? "opacity-60" : undefined} />
         <span className="truncate">
           {position.side === "YES" ? "Above" : "At or below"}{" "}
-          <Num value={position.strike}>{formatStrike(position.strike)}</Num>
+          <Num value={position.strike}>{strikeFormat(kind).strike(position.strike)}</Num>
         </span>
       </span>
       <Num value={position.shares} className="hidden text-right sm:block">
@@ -327,7 +327,7 @@ function Activity({ items }: { items: ActivityItem[] }) {
                 {item.strike === null ? (
                   item.title
                 ) : (
-                  <Num value={item.strike}>{formatStrike(item.strike)}</Num>
+                  <Num value={item.strike}>{strikeFormat(item.ladderKind).strike(item.strike)}</Num>
                 )}
               </span>
             </span>

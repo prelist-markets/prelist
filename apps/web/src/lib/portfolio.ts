@@ -26,6 +26,8 @@ export interface PositionView {
 
 export interface LadderSummary {
   id: string;
+  /** Launch ladders' strikes are FDVs. */
+  kind: "price" | "launch";
   title: string;
   assetSymbol: string;
   settleTime: string;
@@ -46,6 +48,7 @@ export interface ActivityItem {
   at: string;
   kind: "buy" | "sell" | "claim";
   ladderId: string;
+  ladderKind: "price" | "launch";
   title: string;
   strike: number | null;
   side: Outcome;

@@ -8,6 +8,7 @@ import { LadderRules } from "@/components/ladder/ladder-rules";
 import { PageShell } from "@/components/layout/page-shell";
 import { Skeleton } from "@/components/ui/notice";
 import { ladderQuestion } from "@/lib/ladder";
+import { getForecastHistory } from "@/server/forecast";
 import { getLadderView, getLiveState } from "@/server/ladders";
 
 export async function generateMetadata({ params }: PageProps<"/l/[id]">): Promise<Metadata> {
@@ -28,7 +29,11 @@ async function Ladder({ params }: { params: PageProps<"/l/[id]">["params"] }) {
   const ladder = await getLadderView(id);
   if (!ladder) notFound();
   // The page still renders without live prices; the client keeps retrying.
-  const initial = await getLiveState(ladder).catch(() => null);
+  const [initial, history] = await Promise.all([
+    getLiveState(ladder).catch(() => null),
+    // The chart is context; the page works without it.
+    getForecastHistory(ladder).catch(() => []),
+  ]);
 
   return (
     <>
@@ -49,7 +54,7 @@ async function Ladder({ params }: { params: PageProps<"/l/[id]">["params"] }) {
           {ladderQuestion(ladder)}
         </h1>
       </section>
-      <LadderLive ladder={ladder} initial={initial} serverNow={Date.now()} />
+      <LadderLive ladder={ladder} initial={initial} history={history} serverNow={Date.now()} />
       <LadderRules ladder={ladder} />
     </>
   );

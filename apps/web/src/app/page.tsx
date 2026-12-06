@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
+import { LiveForecast } from "@/components/charts/live-forecast";
 import { Countdown } from "@/components/ladder/countdown";
 import { rangeLabel } from "@/components/ladder/distribution";
 import { MiniLadder } from "@/components/ladders/mini-ladder";
@@ -12,10 +13,12 @@ import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/notice";
 import { Num } from "@/components/ui/num";
 import { Panel, PanelHeader } from "@/components/ui/panel";
+import type { ForecastPoint } from "@/lib/forecast";
 import { formatChance, formatPercent, formatSettlementValue, formatUsd } from "@/lib/format";
 import { ladderSubject, strikeFormat } from "@/lib/ladder";
 import { formatUtc, formatUtcClock } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { getForecastHistory } from "@/server/forecast";
 import {
   getLadderList,
   type LadderList,
@@ -48,11 +51,19 @@ async function Landing() {
   await connection();
   const serverNow = Date.now();
   const list = await getLadderList().catch(() => null);
-  const featured = list?.live.find((item) => item.status === "open") ?? null;
-  const latest = list ? await latestSettlement(list) : null;
+  // The hero and explainer use a price ladder; an open launch ladder gets its own section.
+  const featured =
+    list?.live.find((item) => item.status === "open" && item.kind === "price") ?? null;
+  const launch =
+    list?.live.find((item) => item.status === "open" && item.kind === "launch") ?? null;
+  const [latest, history] = await Promise.all([
+    list ? latestSettlement(list) : null,
+    featured ? getForecastHistory(featured).catch(() => []) : [],
+  ]);
   return (
     <>
-      <Hero list={list} featured={featured} serverNow={serverNow} />
+      <Hero list={list} featured={featured} history={history} serverNow={serverNow} />
+      {launch ? <LaunchSection item={launch} serverNow={serverNow} /> : null}
       <HowToRead featured={featured} />
       <Lifecycle featured={featured} latest={latest} />
       {list && list.settled.length > 0 ? <TrackRecord list={list} /> : null}
@@ -62,30 +73,49 @@ async function Landing() {
   );
 }
 
+/** Hero copy rises in once, line by line; reduced motion shows it at once. */
+const RISE = "motion-safe:animate-[rise_600ms_cubic-bezier(0.2,0.7,0.2,1)_both]";
+
 function Hero({
   list,
   featured,
+  history,
   serverNow,
 }: {
   list: LadderList | null;
   featured: LadderListItem | null;
+  history: ForecastPoint[];
   serverNow: number;
 }) {
   return (
     <section className="grid items-center gap-10 pt-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-16 lg:pt-10">
       <div className="flex flex-col gap-6">
-        <p className="num m-0 text-muted-foreground text-xs uppercase tracking-[0.14em]">
-          Price markets on Solana
+        <p
+          className={cn("num m-0 text-muted-foreground text-xs uppercase tracking-[0.14em]", RISE)}
+        >
+          Ladder markets on Solana
         </p>
-        <h1 className="m-0 text-balance font-semibold text-[40px] leading-[1.05] tracking-[-0.035em] sm:text-[56px]">
+        <h1
+          className={cn(
+            "m-0 text-balance font-semibold text-[40px] leading-[1.05] tracking-[-0.035em] sm:text-[56px]",
+            RISE,
+          )}
+          style={{ animationDelay: "60ms" }}
+        >
           Price any token before it lists.
         </h1>
-        <p className="m-0 max-w-[540px] text-[17px] text-muted-foreground leading-relaxed">
-          Will it be above $50? $55? $60? Buy <span className="text-yes">YES</span> or{" "}
-          <span className="text-no">NO</span> at each price. Together the rungs forecast where it
-          settles, and on-chain data settles them.
+        <p
+          className={cn(
+            "m-0 max-w-[540px] text-[17px] text-muted-foreground leading-relaxed",
+            RISE,
+          )}
+          style={{ animationDelay: "120ms" }}
+        >
+          Above $500K? $750K? $1M? Buy <span className="text-yes">YES</span> or{" "}
+          <span className="text-no">NO</span> at each rung. Together they forecast where a token
+          lands, and on-chain data settles it.
         </p>
-        <div className="flex flex-wrap gap-3">
+        <div className={cn("flex flex-wrap gap-3", RISE)} style={{ animationDelay: "180ms" }}>
           <Link
             href={featured ? `/l/${featured.id}` : "/ladders"}
             className={cn(buttonVariants({ variant: "yes", size: "lg" }), "no-underline")}
@@ -100,21 +130,15 @@ function Hero({
             How a ladder works
           </Link>
         </div>
-        <p className="m-0 text-muted-foreground text-sm">
-          Free test USDC, no fees.
-          {list && list.settledTotal > 0 ? (
-            <>
-              {" "}
-              <Num value={list.settledTotal} className="text-foreground">
-                {String(list.settledTotal)}
-              </Num>{" "}
-              ladders settled.
-            </>
-          ) : null}
+        <p
+          className={cn("m-0 text-muted-foreground text-sm", RISE)}
+          style={{ animationDelay: "240ms" }}
+        >
+          Solana devnet. Free test USDC, fees covered.
         </p>
       </div>
       {featured ? (
-        <FeaturedLadder item={featured} serverNow={serverNow} />
+        <FeaturedLadder item={featured} history={history} serverNow={serverNow} />
       ) : list?.settled[0] ? (
         <SettledCard item={list.settled[0]} />
       ) : null}
@@ -122,9 +146,17 @@ function Hero({
   );
 }
 
-function FeaturedLadder({ item, serverNow }: { item: LadderListItem; serverNow: number }) {
+function FeaturedLadder({
+  item,
+  history,
+  serverNow,
+}: {
+  item: LadderListItem;
+  history: ForecastPoint[];
+  serverNow: number;
+}) {
   return (
-    <Panel className="overflow-hidden">
+    <Panel className={cn("overflow-hidden", RISE)} style={{ animationDelay: "200ms" }}>
       <PanelHeader className="items-center">
         <span className="flex items-center gap-2 font-medium text-sm">
           <span aria-hidden className="relative flex size-2">
@@ -137,11 +169,8 @@ function FeaturedLadder({ item, serverNow }: { item: LadderListItem; serverNow: 
           Closes in <Countdown to={item.settleTime} serverNow={serverNow} />
         </span>
       </PanelHeader>
-      <div className="flex flex-col gap-3 px-5 py-4">
-        <p className="m-0 text-muted-foreground text-xs">
-          Chance {ladderSubject(item)} settles above each strike
-        </p>
-        <MiniLadder rungs={item.rungs} spot={item.spot} asset={item.assetSymbol} kind={item.kind} />
+      <div className="px-5 pt-4 pb-3">
+        <LiveForecast ladder={item} history={history} tradable height={190} compact />
       </div>
       <Link
         href={`/l/${item.id}`}
@@ -157,7 +186,7 @@ function FeaturedLadder({ item, serverNow }: { item: LadderListItem; serverNow: 
               , <span className="num text-foreground">{formatChance(item.likely.probability)}</span>
             </>
           ) : item.outOfOrder ? (
-            "Odds out of order: no range forecast"
+            "A trade put two rungs out of order"
           ) : (
             "Live odds load on the ladder"
           )}
@@ -171,6 +200,77 @@ function FeaturedLadder({ item, serverNow }: { item: LadderListItem; serverNow: 
         </span>
       </Link>
     </Panel>
+  );
+}
+
+/** An open launch ladder: what "before it lists" looks like on a real launch. */
+function LaunchSection({ item, serverNow }: { item: LadderListItem; serverNow: number }) {
+  const fmt = strikeFormat("launch");
+  const launch = item.launch;
+  return (
+    <section className="grid items-center gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
+      <SectionHeading
+        eyebrow="Before it lists"
+        title={`${item.assetSymbol} doesn't trade yet. Its ladder does.`}
+      >
+        {launch?.saleFdvUsd ? (
+          <>
+            Its public sale values it at{" "}
+            <span className="num text-foreground">{fmt.strike(launch.saleFdvUsd)}</span>.{" "}
+          </>
+        ) : null}
+        Where will its FDV be a day after launch? Each rung is a yes/no market, settled from its
+        first pools.
+      </SectionHeading>
+      <Panel className="overflow-hidden">
+        <PanelHeader className="items-center">
+          <span className="flex items-center gap-2 font-medium text-sm">
+            <span aria-hidden className="relative flex size-2">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-yes opacity-60 motion-reduce:hidden" />
+              <span className="relative inline-flex size-2 rounded-full bg-yes" />
+            </span>
+            {item.assetSymbol} FDV
+            {launch ? (
+              <span className="text-muted-foreground">
+                · launches {formatUtc(launch.launchTime).split(",")[0]}
+              </span>
+            ) : null}
+          </span>
+          <span className="text-muted-foreground text-xs">
+            Closes in <Countdown to={item.settleTime} serverNow={serverNow} />
+          </span>
+        </PanelHeader>
+        <div className="flex flex-col gap-3 px-5 py-4">
+          <p className="m-0 text-muted-foreground text-xs">
+            Chance {ladderSubject(item)} ends above each strike
+          </p>
+          <MiniLadder rungs={item.rungs} spot={null} asset={item.assetSymbol} kind="launch" />
+        </div>
+        <Link
+          href={`/l/${item.id}`}
+          className="group flex items-center justify-between gap-3 border-line border-t px-5 py-3.5 text-sm no-underline hover:bg-raised"
+        >
+          <span className="text-muted-foreground">
+            {item.likely ? (
+              <>
+                Most likely{" "}
+                <span className="num text-foreground">{rangeLabel(item.likely, fmt)}</span>,{" "}
+                <span className="num text-foreground">{formatChance(item.likely.probability)}</span>
+              </>
+            ) : (
+              "Live odds load on the ladder"
+            )}
+          </span>
+          <span className="flex items-center gap-1 text-yes">
+            Trade the launch
+            <ArrowRight
+              aria-hidden
+              className="size-4 transition-transform duration-150 ease-out group-hover:translate-x-0.5"
+            />
+          </span>
+        </Link>
+      </Panel>
+    </section>
   );
 }
 
@@ -391,11 +491,11 @@ const QUESTIONS: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Who decides the result?",
-    a: "No one by hand. A keeper averages the token's on-chain pool prices, checks them against Pyth and resolves each rung. Anything unclear is held for review.",
+    a: "No one by hand. Fixed rules settle from on-chain pool prices, and every input is published with the result. Anything unclear is held for review.",
   },
   {
     q: "What does “before it lists” mean?",
-    a: "Launch ladders price a new token's day-one value before it trades. The replays show how past launches would have settled.",
+    a: "Launch ladders price a new token's value a day after launch, before it trades. The replays show how past launches would have settled.",
   },
   {
     q: "Can I sell before the close?",

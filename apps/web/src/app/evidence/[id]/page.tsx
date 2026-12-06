@@ -11,13 +11,8 @@ import { Num } from "@/components/ui/num";
 import { OutcomeTag } from "@/components/ui/outcome";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Stat, StatList } from "@/components/ui/stat";
-import {
-  formatPercent,
-  formatSettlementValue,
-  formatStrike,
-  formatUsd,
-  plainDecimal,
-} from "@/lib/format";
+import { formatPercent, formatSettlementValue, formatUsd, plainDecimal } from "@/lib/format";
+import { ladderSubject, strikeFormat } from "@/lib/ladder";
 import { explorerAddress, explorerTx, formatUtc, formatUtcClock, shortAddress } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { getEvidenceView, windowMinutes, windowRows } from "@/server/evidence";
@@ -288,8 +283,8 @@ async function Evidence({ params }: { params: PageProps<"/evidence/[id]">["param
               className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 border-line border-b px-5 py-3 text-sm last:border-b-0"
             >
               <span>
-                {ladder.assetSymbol} above{" "}
-                <Num value={rung.strike}>{formatStrike(rung.strike)}</Num>
+                {ladderSubject(ladder)} above{" "}
+                <Num value={rung.strike}>{strikeFormat(ladder.kind).strike(rung.strike)}</Num>
               </span>
               {rung.outcome ? (
                 <OutcomeTag side={rung.outcome === "YES" ? "yes" : "no"} />

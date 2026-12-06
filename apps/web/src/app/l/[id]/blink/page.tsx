@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { BlinkPreview } from "@/components/blink/blink-preview";
+import { ShareLinks } from "@/components/blink/share-links";
 import { PageShell } from "@/components/layout/page-shell";
 import { Skeleton } from "@/components/ui/notice";
 import { ladderQuestion } from "@/lib/ladder";
@@ -46,25 +47,21 @@ async function BlinkPage({ params }: { params: PageProps<"/l/[id]/blink">["param
           {ladderQuestion(ladder)}
         </h1>
         <p className="m-0 max-w-[60ch] text-muted-foreground">
-          This ladder as a blink: the card a blink-aware feed or wallet shows, trading on devnet.
+          A blink turns a link into a card people can trade from, in any feed or wallet that
+          supports Solana Actions. This is the card, live on devnet.
         </p>
       </section>
       <div className="flex flex-wrap items-start gap-8">
         <div className="w-full max-w-[440px]">
           <BlinkPreview apiUrl={apiUrl} />
         </div>
-        <dl className="m-0 flex min-w-0 flex-[1_1_280px] flex-col gap-4 text-sm">
-          <div className="flex flex-col gap-1">
-            <dt className="text-muted-foreground">Action URL</dt>
-            <dd className="m-0 break-all font-mono">solana-action:{apiUrl}</dd>
-          </div>
-          <div className="flex flex-col gap-1">
-            <dt className="text-muted-foreground">Page link</dt>
-            <dd className="m-0 break-all font-mono">
-              {base}/l/{ladder.id}
-            </dd>
-          </div>
-        </dl>
+        <div className="min-w-0 flex-[1_1_300px]">
+          <ShareLinks
+            pageUrl={`${base}/l/${ladder.id}`}
+            actionUrl={apiUrl}
+            question={ladderQuestion(ladder)}
+          />
+        </div>
       </div>
     </>
   );
