@@ -201,11 +201,15 @@ export interface StrikeFormat {
 }
 
 export function strikeFormat(kind: LadderView["kind"]): StrikeFormat {
+  // FDVs read best at a few significant figures ($353K, $1.25M); a settled FDV keeps one more,
+  // since it is read against the strikes.
+  const fdv = (v: number | null | undefined, digits: number) =>
+    formatStrike(v === null || v === undefined ? v : Number(v.toPrecision(digits)), "fdv");
   const strike = (v: number | null | undefined) =>
-    kind === "launch" ? formatStrike(v, "fdv") : formatStrike(v);
+    kind === "launch" ? fdv(v, 3) : formatStrike(v);
   return {
     strike,
-    value: kind === "launch" ? strike : formatSettlementValue,
+    value: kind === "launch" ? (v) => fdv(v, 4) : formatSettlementValue,
     range: (lower, upper) =>
       lower === null
         ? `< ${strike(upper)}`

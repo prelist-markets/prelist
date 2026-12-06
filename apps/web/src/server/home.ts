@@ -1,6 +1,7 @@
 import "server-only";
 import { impliedDistribution, type PriceRange } from "@prelist/core";
 import { listLadders } from "@prelist/db";
+import { type ForecastBand, forecastBand } from "@/lib/forecast";
 import type { LadderStatus, LadderView, LaunchInfo, Outcome } from "@/lib/ladder";
 import { memo } from "./cache";
 import { getDb } from "./clients";
@@ -35,6 +36,8 @@ export interface LadderListItem {
   outOfOrder: boolean;
   /** The likeliest range, when the odds are in order. */
   likely: PriceRange | null;
+  /** The market's median and middle 50%, as on the forecast chart; null when out of order. */
+  forecast: ForecastBand | null;
   spot: number | null;
   settlementValue: number | null;
   launch: LaunchInfo | null;
@@ -61,6 +64,14 @@ function toItem(
   const likely = distribution
     ? distribution.reduce((a, b) => (b.probability > a.probability ? b : a))
     : null;
+  const forecast =
+    quotes.length === rungs.length && quotes.length > 1
+      ? forecastBand(
+          quotes.map((q) => q.strike),
+          quotes.map((q) => q.yesPrice),
+          ladder.kind === "launch" ? "log" : "linear",
+        )
+      : null;
   return {
     id: ladder.id,
     kind: ladder.kind,
@@ -74,6 +85,7 @@ function toItem(
     distribution,
     outOfOrder: implied !== null && !implied.ordered,
     likely,
+    forecast,
     spot,
     settlementValue: ladder.settlementValue,
     launch: ladder.launch,
