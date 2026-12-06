@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { OutcomeStrip } from "@/components/ladders/outcome-strip";
 import { PageShell } from "@/components/layout/page-shell";
 import { Notice, Skeleton } from "@/components/ui/notice";
-import { Num } from "@/components/ui/num";
 import { Panel } from "@/components/ui/panel";
-import { formatSettlementValue } from "@/lib/format";
+import { formatPercent } from "@/lib/format";
 import { formatUtc } from "@/lib/time";
 import { getEvidenceView, listSettled } from "@/server/evidence";
 
@@ -37,27 +37,27 @@ async function Records() {
         {ladders.map((ladder, i) => {
           const view = views[i];
           const value = view?.record.value?.usd ?? null;
+          const gap = view?.record.checks.crossCheckDiffPct;
+          const rungs = [...(view?.record.rungs ?? [])].sort((a, b) => a.strike - b.strike);
           return (
             <li key={ladder.id} className="border-line border-b last:border-b-0">
               <Link
                 href={`/evidence/${ladder.id}`}
-                className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-5 py-4 text-foreground text-sm no-underline transition-[background-color] duration-150 ease-out hover:bg-raised"
+                className="grid grid-cols-1 items-center gap-3 px-5 py-4 text-foreground text-sm no-underline transition-[background-color] duration-150 ease-out hover:bg-raised md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:gap-8"
               >
-                <span className="font-medium">
-                  {ladder.assetSymbol} on {formatUtc(ladder.settleTime.toISOString())}
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium">
+                    {ladder.assetSymbol} on {formatUtc(ladder.settleTime.toISOString())}
+                  </span>
+                  <span className="num text-muted-foreground text-xs">
+                    {ladder.status === "review"
+                      ? "Under review"
+                      : gap !== null && gap !== undefined
+                        ? `Pyth gap ${formatPercent(gap)}`
+                        : "No cross-check"}
+                  </span>
                 </span>
-                <span className="text-muted-foreground">
-                  {ladder.status === "review" ? (
-                    "Under review"
-                  ) : (
-                    <>
-                      Settled at{" "}
-                      <Num value={value} className="text-foreground">
-                        {formatSettlementValue(value)}
-                      </Num>
-                    </>
-                  )}
-                </span>
+                {rungs.length > 0 ? <OutcomeStrip rungs={rungs} value={value} /> : <span />}
               </Link>
             </li>
           );
@@ -75,9 +75,7 @@ export default function EvidenceIndexPage() {
           Evidence
         </h1>
         <p className="m-0 text-muted-foreground leading-relaxed">
-          Every settlement publishes its inputs: each minute's pool price, the independent
-          cross-check, every data request and every resolution transaction. Anyone can recompute the
-          result.
+          Every settlement's inputs, checks and transactions, published so anyone can recompute it.
         </p>
       </section>
       <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>

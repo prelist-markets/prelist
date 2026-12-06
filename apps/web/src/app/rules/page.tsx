@@ -1,3 +1,4 @@
+import { RULES } from "@prelist/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Children, type ComponentProps, isValidElement, type ReactNode } from "react";
@@ -96,6 +97,16 @@ const components: Components = {
   ),
 };
 
+const S = RULES.settlement;
+/** The numbers people look for first, read from the same constants the engine uses. */
+const GLANCE: { label: string; value: string }[] = [
+  { label: "Price ladder TWAP", value: `${RULES.priceLadder.twapWindowSeconds / 60} min` },
+  { label: "Launch ladder TWAP", value: `${RULES.launchLadder.twapWindowSeconds / 60} min` },
+  { label: "Min. coverage", value: `≥ ${S.minCoverage * 100}%` },
+  { label: "Max gap to Pyth", value: `${S.crossCheckMaxDiff * 100}%` },
+  { label: "Winning share pays", value: "$1" },
+];
+
 export default async function RulesPage() {
   const rules = await getRulesDocument();
   return (
@@ -125,6 +136,22 @@ export default async function RulesPage() {
           </a>
         </p>
       </section>
+
+      <dl
+        aria-label="Rules at a glance"
+        className="m-0 grid grid-cols-2 overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-5"
+        style={{ gap: 1 }}
+      >
+        {GLANCE.map((item) => (
+          <div
+            key={item.label}
+            className="flex flex-col gap-1 bg-panel px-4 py-3.5 last:col-span-2 sm:last:col-span-1"
+          >
+            <dt className="text-muted-foreground text-xs">{item.label}</dt>
+            <dd className="num m-0 text-[17px]">{item.value}</dd>
+          </div>
+        ))}
+      </dl>
 
       <div className="flex flex-col gap-10 lg:flex-row lg:items-start lg:gap-14">
         <nav aria-label="Sections" className="lg:sticky lg:top-6 lg:w-[220px] lg:shrink-0">
