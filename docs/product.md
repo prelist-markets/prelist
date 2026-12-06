@@ -21,6 +21,8 @@ Prelist gives every Solana launch a market, settles it from data, and lets launc
 - **Starting odds from data.** New ladders open at odds fitted to comparable past launches, not guesses.
 - **Settlement with receipts.** Rules are fixed before trading opens. Each settlement records its data sources, timestamps, computed value and transactions.
 - **Native to Solana.** Rung outcomes are SPL tokens that launchpads, wallets and apps can read, display and build on.
+- **Ranges, not just levels.** Two neighbouring rungs make a range bet (YES on the lower, NO on the upper), bought in one transaction.
+- **Tradable anywhere.** Every ladder is a Solana Action, so a shared link can become a trade card in wallets and feeds.
 - **Before and after launch.** The same engine runs daily and weekly price ladders on assets that already trade.
 
 ## Users

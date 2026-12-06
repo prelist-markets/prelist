@@ -1,13 +1,18 @@
 # Roadmap
 
 ## 1. Devnet release
+Done:
 - Daily and weekly price ladders
-- Launch ladders for announced launches
-- Trading, implied distribution, positions and claims
-- Automatic settlement with published evidence
+- Launch ladders for announced launches, starting with GARDEN (MetaDAO, December 2026)
+- Trading, selling, range bets, implied distribution, a live forecast chart, positions and claims
+- Automatic settlement with published evidence and a Pyth cross-check
 - Launch-settlement replays on past launches
-- Comparable-launch odds and a public calibration report
+- Comparable-launch and sale-price odds, and a public calibration report
+- Solana Actions (Blinks) for every ladder
+
+Next:
 - Ladders on tokenized assets
+- More launch ladders, created from each launchpad's announcements
 
 ## 2. Trust-minimised settlement
 - An Anchor resolver program as the market authority, with a challenge window and a multisig veto
@@ -23,6 +28,6 @@
 
 ## 4. Distribution
 - Embeddable expected-value widgets for launchpads and wallets
-- Solana Actions (Blinks) for sharing and trading from social posts
+- Registered Blinks that unfurl on X, once ladders run on mainnet
 - A shared liquidity vault funded by creator fees and sponsor budgets
 - A data API for expected-value feeds

@@ -6,7 +6,7 @@ Before a token launches, its price is a guess. There is no market for it. Prelis
 
 **[Open the app](https://prelist-markets.vercel.app)** · [Launch replays](https://prelist-markets.vercel.app/replay) · [Settlement evidence](https://prelist-markets.vercel.app/evidence) · [Market rules](https://prelist-markets.vercel.app/rules) · [Keeper health](https://keeper-production-1c785025.up.railway.app/health)
 
-![A SOL price ladder: six rungs with live odds, the trade panel and the implied distribution](docs/images/ladder.png)
+![The GARDEN launch ladder: the market's live FDV forecast, six rungs with odds, and the trade panel](docs/images/ladder.png)
 
 ## How it works
 
@@ -28,13 +28,13 @@ The same engine runs **launch ladders** (a token's FDV one day after launch) and
 
 ## Try it in two minutes
 
-![The landing page: today's SOL ladder with live odds, and an explainer that turns a rung's price into a payout](docs/images/landing.png)
+![The landing page, led by the live GARDEN launch ladder](docs/images/landing.png)
 
-1. Open [prelist-markets.vercel.app](https://prelist-markets.vercel.app) and choose **Trade the live ladder**, or pick one under **Ladders**.
+1. Open [prelist-markets.vercel.app](https://prelist-markets.vercel.app) and open the ladder on the landing page, or pick one under **Ladders**: the GARDEN launch, today's SOL close or Friday's.
 2. **Connect wallet → Start with a burner wallet.** The burner gets 1,000 test USDC, and Prelist pays its network fees, so it needs no SOL. Phantom, Solflare and Backpack on devnet work too.
 3. Pick a rung and buy YES or NO. The quote is simulated on-chain against the live pool; the trade cancels if the fill would be more than 1% worse. Or switch to **Range** (or click a bar of the distribution) to bet that the price lands between two strikes.
-4. Switch to **Sell** to sell shares back to the pool before the close.
-5. After the close, the keeper settles the ladder on its own. Open its record under **Evidence**, then claim winnings from **Portfolio**.
+4. Your position appears under the rungs, with its value and P&L. Switch to **Sell** to sell shares back to the pool before the close.
+5. After the close, the keeper settles the ladder on its own. Open its record under **Evidence**, then claim winnings on the ladder page or from **Portfolio**.
 6. Open **Replays** to watch the launch settlement engine run on past Solana launches.
 
 ## Settlement you can check
@@ -60,8 +60,6 @@ Rules are fixed before trading opens ([docs/market-rules.md](docs/market-rules.m
 
 ![Launch replays: day-one values on a log scale, the calibration chart and each launch's outcome](docs/images/replays.png)
 
-![The ME replay: the ladder it would have opened, the settlement window charted minute by minute, and every candidate pool](docs/images/replay.png)
-
 ## How the CoinGecko API is used
 
 All market data comes from CoinGecko's on-chain (GeckoTerminal) endpoints on Solana mainnet, through the official TypeScript SDK ([`packages/data`](packages/data)). The app credits "Data by CoinGecko API" wherever this data appears.
@@ -82,11 +80,13 @@ Every request is stored with its endpoint, parameters and fetch time in the sett
 - **Trading.** Quotes are exact simulations of the swap against the live pool. Buys, sells and claims are built server-side, signed by the trader's wallet, and always carry a minimum output. Claims for many rungs are packed into as few transactions as fit.
 - **Range bets.** YES on the lower strike and NO on the upper one ([market rules 6.2](docs/market-rules.md)), bought in one transaction so both legs fill or neither does. The quote simulates both swaps together, and the portfolio splits the single payment between the legs using what each rung's pool vault received.
 - **Live forecast chart.** The market's median and middle 50%, read off the rung prices every 5 minutes by the keeper and every 5 seconds in the browser, drawn against the asset's price with each strike as a gridline.
-- **Blinks.** Every ladder is a [Solana Action](https://github.com/solana-developers/solana-actions): `/actions.json` maps ladder pages to `/api/actions/ladder/[id]`, which returns the question, live odds and a strike, side and amount form, with a live image of the ladder. The POST builds the same sponsored trade as the app, funds a new wallet with test USDC first if it has none, and a chained callback records the fill for the portfolio. Devnet only (`solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`). Each ladder's `/blink` page renders its Action with Dialect's open-source blink client and trades it with the connected wallet.
+- **Blinks.** Every ladder is a [Solana Action](https://github.com/solana-developers/solana-actions): `/actions.json` maps ladder pages to `/api/actions/ladder/[id]`, which returns the question, live odds and a strike, side and amount form, with a live image of the ladder. The POST builds the same sponsored trade as the app, funds a new wallet with test USDC first if it has none, and a chained callback records the fill for the portfolio. Devnet only (`solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`). Each ladder's `/blink` page renders its Action with Dialect's open-source blink client and trades it with the connected wallet. Unfurling on X needs registration with Dialect, which is mainnet-oriented, so the Action is not registered yet.
 - **Sponsored fees.** A sponsor key pays network fees and account rent, so a new wallet can trade with no SOL. It only signs transactions the app built.
 - **Wallets.** A browser burner wallet, plus Phantom, Solflare and Backpack through Wallet Standard.
 - **Settlement.** The keeper resolves each rung on-chain after the close; the program refuses resolution before the end time. The Pyth cross-check reads Pyth's on-chain SOL/USD account on mainnet once a minute during the window.
 - **RPC.** [Helius](https://www.helius.dev) on devnet (markets, trades, transaction history for fills) and mainnet (Pyth). Only standard Solana RPC methods are used, so any full RPC works, and the API key stays on the server.
+
+![A ladder's blink page: the Action rendered by Dialect's blink client, with live odds and the trade form](docs/images/blink.png)
 
 ## Why the pm-AMM
 
@@ -188,7 +188,7 @@ docs/         product, architecture, market rules, roadmap
 
 ## Status
 
-Pre-release, built since 1 December 2026 and running on **Solana devnet** with test USDC, while prices track real mainnet data. Known limits, each with a step on the [roadmap](docs/roadmap.md):
+Pre-release, built since 1 December 2026 and running on **Solana devnet** with test USDC, while prices track real mainnet data. By 6 December the keeper had opened 11 ladders (66 pm-AMM markets), and all 8 that closed settled on their own, with none held for review. Trading is still small: 13 recorded trades and claims from 7 wallets, all in test USDC. Known limits, each with a step on the [roadmap](docs/roadmap.md):
 
 - The keeper resolves markets. Rules are fixed and every result is published with its inputs; an on-chain resolver comes next.
 - The pm-AMM is unaudited. Prelist stays on devnet until audits and governance are in place.
