@@ -1,5 +1,6 @@
 export { SWAP_FEE_BPS } from "@pm-amm/sdk";
 export { type ChainContext, createChainContext } from "./client";
+export { fetchConfirmedTransaction } from "./history";
 export {
   type CreateRungInput,
   type CreateRungResult,

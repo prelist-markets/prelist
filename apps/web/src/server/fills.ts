@@ -1,5 +1,5 @@
 import "server-only";
-import { readMarkets, rungMints, tokenChanges } from "@prelist/chain";
+import { fetchConfirmedTransaction, readMarkets, rungMints, tokenChanges } from "@prelist/chain";
 import { type NewFill, recordFills, rungsByMarket } from "@prelist/db";
 import { PublicKey } from "@solana/web3.js";
 import { getChain, getDb, keeperAuthority } from "./clients";
@@ -11,11 +11,9 @@ import { getSponsor } from "./sponsor";
  */
 export async function recordFillsFor(signature: string): Promise<void> {
   const context = getChain();
-  const tx = await context.connection.getTransaction(signature, {
-    commitment: "confirmed",
-    maxSupportedTransactionVersion: 0,
-  });
-  if (!tx?.meta || tx.meta.err || !tx.blockTime) return;
+  const tx = await fetchConfirmedTransaction(context.connection, signature);
+  if (!tx) throw new Error("transaction not found in RPC history");
+  if (!tx.meta || tx.meta.err || !tx.blockTime) return;
 
   const message = tx.transaction.message;
   const keys = message.staticAccountKeys;
