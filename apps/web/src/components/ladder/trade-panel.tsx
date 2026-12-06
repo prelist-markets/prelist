@@ -11,8 +11,9 @@ import { Panel } from "@/components/ui/panel";
 import { Segmented } from "@/components/ui/segmented";
 import { Row } from "@/components/ui/stat";
 import { useTrader } from "@/components/wallet/trader";
+import { usePortfolio } from "@/components/wallet/use-portfolio";
 import { useWalletUi } from "@/components/wallet/wallet-provider";
-import { ApiFailure, getJson, postJson } from "@/lib/api";
+import { ApiFailure, postJson } from "@/lib/api";
 import { formatOdds, formatPercent, formatShares, formatUsd } from "@/lib/format";
 import {
   fromRaw,
@@ -25,7 +26,6 @@ import {
   type TradeTransaction,
   toRawUsdc,
 } from "@/lib/ladder";
-import type { Portfolio } from "@/lib/portfolio";
 import { explorerTx, shortAddress } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useStrikeFormat } from "./strike-format";
@@ -38,7 +38,6 @@ const SELL_PRESETS = [
   { label: "Max", share: 1 },
 ] as const;
 const QUOTE_REFRESH_MS = 10_000;
-const HOLDINGS_REFRESH_MS = 15_000;
 
 /** A share of a holding as an exact input string, rounded down to the token's 6 decimals. */
 function shareOf(held: number, share: number): string {
@@ -131,12 +130,7 @@ export function TradePanel({
   const sideLabel = side.toUpperCase();
 
   // Shares held on this rung, from the same read the portfolio page uses.
-  const portfolio = useQuery({
-    queryKey: ["portfolio", wallet.address],
-    queryFn: () => getJson<Portfolio>(`/api/portfolio/${wallet.address}`),
-    enabled: wallet.address !== null,
-    refetchInterval: HOLDINGS_REFRESH_MS,
-  });
+  const portfolio = usePortfolio();
   const held =
     portfolio.data?.ladders
       .find((entry) => entry.ladder.id === ladderId)
@@ -188,6 +182,8 @@ export function TradePanel({
       wallet.refreshBalance();
       void queryClient.invalidateQueries({ queryKey: ["live", ladderId] });
       void queryClient.invalidateQueries({ queryKey: ["portfolio"] });
+      // The server records the fill just after replying, so read once more for the position.
+      setTimeout(() => void queryClient.invalidateQueries({ queryKey: ["portfolio"] }), 4_000);
     },
     // A slippage failure means the price moved: fetch a fresh quote right away.
     onError: () => void quote.refetch(),

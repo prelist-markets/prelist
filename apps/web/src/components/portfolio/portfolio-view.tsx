@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useNow } from "@/components/ladder/use-now";
@@ -11,15 +11,15 @@ import { OutcomeTag } from "@/components/ui/outcome";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Stat, StatList } from "@/components/ui/stat";
 import { useTrader } from "@/components/wallet/trader";
+import { usePortfolio } from "@/components/wallet/use-portfolio";
 import { useWalletUi } from "@/components/wallet/wallet-provider";
-import { ApiFailure, getJson, postJson } from "@/lib/api";
+import { ApiFailure, postJson } from "@/lib/api";
 import { formatOdds, formatSettlementValue, formatShares, formatUsd } from "@/lib/format";
 import { strikeFormat } from "@/lib/ladder";
 import {
   type ActivityItem,
   type ClaimTransactions,
   type LadderPositions,
-  type Portfolio,
   type PositionView,
   portfolioTotals,
 } from "@/lib/portfolio";
@@ -37,12 +37,7 @@ const GRID =
 export function PortfolioView({ serverNow }: { serverNow: number }) {
   const wallet = useWalletUi();
   const now = useNow(serverNow);
-  const portfolio = useQuery({
-    queryKey: ["portfolio", wallet.address],
-    queryFn: () => getJson<Portfolio>(`/api/portfolio/${wallet.address}`),
-    enabled: wallet.address !== null,
-    refetchInterval: REFRESH_MS,
-  });
+  const portfolio = usePortfolio({ refetchMs: REFRESH_MS });
 
   if (!wallet.address) {
     return (
@@ -147,19 +142,32 @@ function ladderStatus(entry: LadderPositions, now: number): string {
   return left > 0 ? `Closes in ${formatCountdown(left)}` : "Settling";
 }
 
-function LadderCard({ entry, now }: { entry: LadderPositions; now: number }) {
+/** One ladder's positions. On the ladder's own page, `heading` replaces the link back to it. */
+export function LadderCard({
+  entry,
+  now,
+  heading,
+}: {
+  entry: LadderPositions;
+  now: number;
+  heading?: string;
+}) {
   const { ladder, positions } = entry;
   return (
-    <Panel aria-label={ladder.title} className="overflow-hidden">
+    <Panel aria-label={heading ?? ladder.title} className="overflow-hidden">
       <PanelHeader className="items-center gap-x-4 gap-y-3 py-4">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <Link
-            href={`/l/${ladder.id}`}
-            className="font-semibold text-foreground no-underline hover:underline"
-          >
-            {ladder.kind === "launch" ? `${ladder.assetSymbol} FDV` : ladder.assetSymbol} on{" "}
-            {formatUtc(ladder.settleTime)}
-          </Link>
+          {heading ? (
+            <h2 className="m-0 font-semibold text-base">{heading}</h2>
+          ) : (
+            <Link
+              href={`/l/${ladder.id}`}
+              className="font-semibold text-foreground no-underline hover:underline"
+            >
+              {ladder.kind === "launch" ? `${ladder.assetSymbol} FDV` : ladder.assetSymbol} on{" "}
+              {formatUtc(ladder.settleTime)}
+            </Link>
+          )}
           <span className="num text-muted-foreground text-xs">{ladderStatus(entry, now)}</span>
         </div>
         {entry.claimable > 0 ? <ClaimButton entry={entry} /> : null}

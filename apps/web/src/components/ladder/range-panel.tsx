@@ -137,6 +137,8 @@ export function RangePanel({
       wallet.refreshBalance();
       void queryClient.invalidateQueries({ queryKey: ["live", ladderId] });
       void queryClient.invalidateQueries({ queryKey: ["portfolio"] });
+      // The server records the fill just after replying, so read once more for the position.
+      setTimeout(() => void queryClient.invalidateQueries({ queryKey: ["portfolio"] }), 4_000);
     },
     onError: () => void quote.refetch(),
   });

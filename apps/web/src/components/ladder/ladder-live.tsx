@@ -30,6 +30,7 @@ import { RungTable, type Selection } from "./rung-table";
 import { StrikeFormatProvider } from "./strike-format";
 import { TradePanel } from "./trade-panel";
 import { useNow } from "./use-now";
+import { YourPosition } from "./your-position";
 
 const LIVE_REFRESH_MS = 5_000;
 
@@ -323,6 +324,8 @@ export function LadderLive({
           )}
         </div>
       </div>
+
+      <YourPosition ladderId={ladder.id} serverNow={serverNow} />
 
       {distribution?.ordered && tradable ? (
         <Panel aria-labelledby="dist-h" className="flex flex-col gap-4 p-5">
