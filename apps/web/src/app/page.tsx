@@ -80,10 +80,9 @@ function Hero({
           Price any token before it lists.
         </h1>
         <p className="m-0 max-w-[540px] text-[17px] text-muted-foreground leading-relaxed">
-          Prelist asks one question at several prices: will the token be above $50? Above $55? Above
-          $60? You buy <span className="text-yes">YES</span> or <span className="text-no">NO</span>{" "}
-          on each rung. The prices add up to a forecast of where it will settle, and every rung is
-          settled from on-chain pool prices, with the evidence published.
+          Will it be above $50? $55? $60? Buy <span className="text-yes">YES</span> or{" "}
+          <span className="text-no">NO</span> at each price. Together the rungs forecast where it
+          settles, and on-chain data settles them.
         </p>
         <div className="flex flex-wrap gap-3">
           <Link
@@ -101,14 +100,14 @@ function Hero({
           </Link>
         </div>
         <p className="m-0 text-muted-foreground text-sm">
-          Free to try: a test wallet with 1,000 test USDC in one click, and network fees covered.
+          Free test USDC, no fees.
           {list && list.settledTotal > 0 ? (
             <>
               {" "}
               <Num value={list.settledTotal} className="text-foreground">
                 {String(list.settledTotal)}
               </Num>{" "}
-              ladders settled so far.
+              ladders settled.
             </>
           ) : null}
         </p>
@@ -154,7 +153,7 @@ function FeaturedLadder({ item, serverNow }: { item: LadderListItem; serverNow: 
               <span className="num text-foreground">{formatChance(item.likely.probability)}</span>
             </>
           ) : item.outOfOrder ? (
-            "Two rungs are priced out of order, so there is no range forecast right now"
+            "Odds out of order: no range forecast"
           ) : (
             "Live odds load on the ladder"
           )}
@@ -216,9 +215,8 @@ function HowToRead({ featured }: { featured: LadderListItem | null }) {
   return (
     <section id="how" className="flex scroll-mt-8 flex-col gap-8">
       <SectionHeading eyebrow="How to read it" title="Every price is a probability">
-        A share pays $1 if it is right and nothing if it is wrong, so a YES share at 62¢ means
-        traders put about a 62% chance on that outcome.{" "}
-        {live ? "These are the live prices on today's ladder." : "This is an example ladder."}
+        A winning share pays $1, so 62¢ means about a 62% chance.{" "}
+        {live ? "Live prices from today's ladder." : "An example ladder."}
       </SectionHeading>
       <Panel className="px-5 py-6 sm:px-8 sm:py-8">
         <RungExplainer
@@ -241,7 +239,7 @@ function Lifecycle({
   const steps: { title: string; body: string; fact: ReactNode }[] = [
     {
       title: "A ladder opens",
-      body: "The keeper opens a daily ladder: several strikes around today's price, each its own yes/no market, seeded with liquidity so there is always a price.",
+      body: "Strikes around today's price, each a yes/no market.",
       fact: featured ? (
         <>
           Today: <Num value={featured.rungs.length}>{String(featured.rungs.length)}</Num> rungs,{" "}
@@ -253,12 +251,12 @@ function Lifecycle({
     },
     {
       title: "People trade",
-      body: "Anyone buys or sells YES and NO on any rung against an automated pool. Prices move with demand, so the ladder keeps updating its forecast.",
+      body: "Buy or sell YES and NO on any rung until the close.",
       fact: "No SOL needed: network fees are covered",
     },
     {
       title: "The window closes",
-      body: "At the close, the settlement value is the average of the last five one-minute prices on the token's main pool, cross-checked against Pyth's price feed.",
+      body: "The last five one-minute pool prices are averaged and checked against Pyth.",
       fact: latest?.windowMinutes ? (
         <>
           Last one:{" "}
@@ -278,7 +276,7 @@ function Lifecycle({
     },
     {
       title: "Rungs pay out",
-      body: "Each rung resolves on Solana. Rungs below the value pay YES, the rest pay NO; winners claim $1 a share. Every input is published as evidence.",
+      body: "Rungs resolve on Solana. Winning shares pay $1.",
       fact: latest ? (
         <Link href={`/evidence/${latest.ladderId}`} className="text-inherit">
           Last one: {latest.assetSymbol}{" "}
@@ -296,8 +294,7 @@ function Lifecycle({
         eyebrow="What happens"
         title="From open to paid, with nobody deciding by hand"
       >
-        The rules are fixed when a ladder opens. A keeper service follows them and Solana enforces
-        the timing: no rung can resolve before its close.
+        Fixed rules, run by a keeper and enforced on Solana.
       </SectionHeading>
       <ol className="m-0 grid list-none gap-0 p-0 md:grid-cols-4">
         {steps.map((step, i) => (
@@ -326,9 +323,8 @@ function TrackRecord({ list }: { list: LadderList }) {
   return (
     <section className="flex flex-col gap-8">
       <SectionHeading eyebrow="Track record" title="Settled in public">
-        Each bar is one ladder: <span className="text-yes">YES</span> rungs below where the price
-        settled, <span className="text-no">NO</span> above it. Open any one to check the minutes,
-        the pools and the transactions.
+        <span className="text-yes">YES</span> below the settled price,{" "}
+        <span className="text-no">NO</span> above. Every input is published.
       </SectionHeading>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Panel className="overflow-hidden">
@@ -367,13 +363,8 @@ function TrackRecord({ list }: { list: LadderList }) {
           <div className="flex flex-col gap-2 border-line border-t pt-5">
             <span className="text-muted-foreground text-xs">Launch replays</span>
             <p className="m-0 text-sm leading-relaxed">
-              The settlement engine run on{" "}
               <Num value={replays.results.length}>{String(replays.results.length)}</Num> past Solana
-              launches, from JTO to MET.{" "}
-              <Num value={replays.results.filter((r) => r.status === "settled").length}>
-                {String(replays.results.filter((r) => r.status === "settled").length)}
-              </Num>{" "}
-              settle; the rest are held for review, as the live rules would.
+              launches, JTO to MET, run through the settlement engine.
             </p>
             <Link href="/replay" className="text-sm text-yes">
               See the replays
@@ -388,23 +379,23 @@ function TrackRecord({ list }: { list: LadderList }) {
 const QUESTIONS: { q: string; a: ReactNode }[] = [
   {
     q: "What is a ladder?",
-    a: "One question asked at several prices. Each price is a rung: a yes/no market on whether the token settles above it at a set time. Read together, the rungs show how likely every price range is.",
+    a: "One question asked at several prices. Each price is a rung: a yes/no market on whether the token settles above it.",
   },
   {
     q: "Is this real money?",
-    a: "Not yet. Prelist runs on Solana devnet with test USDC, which is free. Click Connect wallet and start with a test wallet holding 1,000 test USDC, or use Phantom, Solflare or Backpack on devnet.",
+    a: "No. Prelist runs on Solana devnet with free test USDC. Connect wallet gives you a test wallet with 1,000 test USDC.",
   },
   {
     q: "Who decides the result?",
-    a: "No one by hand. The rules are fixed when the ladder opens. At the close, a keeper reads one-minute prices from the token's main on-chain pool through the CoinGecko API, averages them, compares the result with Pyth, and resolves each rung on Solana. If the data is thin or Pyth disagrees by more than 0.5%, the ladder is held for review instead.",
+    a: "No one by hand. A keeper averages the token's on-chain pool prices, checks them against Pyth and resolves each rung. Anything unclear is held for review.",
   },
   {
-    q: "What does pricing a token before it lists mean?",
-    a: "A launch ladder asks what a new token's fully diluted value will be after its first day of trading, before it trades at all. The replays show how past launches such as JTO and TRUMP would have settled. Daily SOL ladders run today so the whole flow can be used and checked.",
+    q: "What does “before it lists” mean?",
+    a: "Launch ladders price a new token's day-one value before it trades. The replays show how past launches would have settled.",
   },
   {
     q: "Can I sell before the close?",
-    a: "Yes. Any time before the close you can sell shares back to the rung's pool at its current price. After the close, winning shares are claimed from Portfolio.",
+    a: "Yes, back to the rung's pool at its current price. After the close, claim winnings from Portfolio.",
   },
 ];
 

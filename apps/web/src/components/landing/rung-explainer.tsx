@@ -123,8 +123,7 @@ export function RungExplainer({
           <Outcome tone="none" label={`If ${lose}`} paid={0} amount={amount} />
         </dl>
         <p className="m-0 text-muted-foreground text-xs">
-          At the price shown, before fees and the price moving as you buy. Prelist runs on Solana
-          devnet with free test USDC.
+          Before fees and price impact. Test USDC on devnet.
         </p>
       </div>
     </div>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { WindowChart, type WindowSeries } from "@/components/charts/window-chart";
 import { SourceNote } from "@/components/layout/data-attribution";
 import { PageShell } from "@/components/layout/page-shell";
 import { Skeleton } from "@/components/ui/notice";
@@ -91,6 +92,33 @@ async function Evidence({ params }: { params: PageProps<"/evidence/[id]">["param
     mint ? (QUOTE_SYMBOLS[mint] ?? shortAddress(mint)) : undefined;
   const referenceQuote = quoteSymbol(record.inputs.referenceQuote);
   const backupQuote = quoteSymbol(record.inputs.backupQuote);
+  // SOL-quoted closes aren't dollars, so only dollar-comparable sources share the chart.
+  const inDollars = (quote: string | undefined) => quote !== "SOL";
+  const chartSeries: WindowSeries[] = [
+    ...(inDollars(referenceQuote) && rows.some((r) => r.reference !== null)
+      ? [
+          {
+            name: "Reference pool",
+            values: rows.map((r) => r.reference),
+            tone: "primary" as const,
+            used: !usedBackup,
+          },
+        ]
+      : []),
+    ...(inDollars(backupQuote) && rows.some((r) => r.backup !== null)
+      ? [
+          {
+            name: "Backup pool",
+            values: rows.map((r) => r.backup),
+            tone: "muted" as const,
+            used: usedBackup,
+          },
+        ]
+      : []),
+    ...(rows.some((r) => r.pyth !== null)
+      ? [{ name: "Pyth", values: rows.map((r) => r.pyth), tone: "neutral" as const }]
+      : []),
+  ];
   const crossName = record.checks.crossCheckSource
     ? (CROSS_CHECK_NAMES[record.checks.crossCheckSource] ?? record.checks.crossCheckSource)
     : null;
@@ -155,16 +183,29 @@ async function Evidence({ params }: { params: PageProps<"/evidence/[id]">["param
               The settlement window
             </h2>
             <span className="text-muted-foreground text-xs">
-              Minute closes from{" "}
               {formatUtcClock(
                 new Date(Date.parse(record.settleTime) - minutes * 60_000).toISOString(),
-              )}{" "}
-              up to {formatUtcClock(record.settleTime)}
+              ).replace(" UTC", "")}
+              –{formatUtcClock(record.settleTime)}
               {referenceQuote
-                ? `, in each pool's own ${referenceQuote} price${referenceQuote === "SOL" ? "" : " (counted as $1)"}`
-                : ", in USD as reported by the data provider (rules version 1)"}
+                ? referenceQuote === "SOL"
+                  ? " · pool prices in SOL"
+                  : ` · ${referenceQuote} counted as $1`
+                : " · USD from the data provider (rules v1)"}
             </span>
           </PanelHeader>
+          {chartSeries.length > 0 ? (
+            <div className="border-line border-b px-5 pt-4 pb-3">
+              <WindowChart
+                labels={rows.map((row) =>
+                  formatUtcClock(new Date(row.time * 1_000).toISOString()).replace(" UTC", ""),
+                )}
+                series={chartSeries}
+                average={value?.usd ?? null}
+                averageLabel="Settlement value"
+              />
+            </div>
+          ) : null}
           <div
             className={cn(
               WINDOW_GRID,

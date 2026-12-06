@@ -185,8 +185,7 @@ export default function LaddersPage() {
           Ladders
         </h1>
         <p className="m-0 text-muted-foreground leading-relaxed">
-          Each ladder asks whether a token settles above several prices at one time. The bars are
-          the live chance of each, from the rung prices.
+          Live odds for each strike, and how recent ladders settled.
         </p>
       </section>
       <Suspense fallback={<LaddersSkeleton />}>
