@@ -36,6 +36,7 @@
   },
   "devDependencies": {
     "@prelist/config": "workspace:*",
+    "@solana/actions-spec": "2.4.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24",
     "@types/react": "^19",

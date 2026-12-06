@@ -142,6 +142,9 @@ importers:
       '@prelist/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@solana/actions-spec':
+        specifier: 2.4.1
+        version: 2.4.1
       '@tailwindcss/turbopack':
         specifier: 4.3.3
         version: 4.3.3
@@ -1528,6 +1531,9 @@ packages:
     peerDependenciesMeta:
       typescript:
         optional: true
+
+  '@solana/actions-spec@2.4.1':
+    resolution: {integrity: sha512-FqUCIQvOIkEiGpZLDkIVXVXa8OOckA7qPnCa5wZKyEZs9gqyv041WgbXOPJzU5ylnNS8Tsx0FVrsIcKqOnQtNA==}
 
   '@solana/addresses@7.1.1':
     resolution: {integrity: sha512-/Tk2aTOT7UEcaJrdEcB3+SK09v5cZ/92NWqHBzEobxusTPNoeOFxa3MwV74Q1MgPecWdLz7TPreEhAKpcvV/vw==}
@@ -6412,6 +6418,8 @@ snapshots:
       typescript: 5.9.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
+
+  '@solana/actions-spec@2.4.1': {}
 
   '@solana/addresses@7.1.1(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)':
     dependencies:
