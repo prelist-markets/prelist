@@ -35,7 +35,7 @@ Each rung is an independent binary market on the pm-AMM, collateralised in USDC.
 
 ### 3.1 Price ladder
 - **Question:** "Will `ASSET` trade above `Kᵢ` at `T`?"
-- **Schedule:** daily ladders settle at 16:00 UTC. Weekly ladders settle on Fridays at 16:00 UTC. A ladder planned less than 10 minutes before a close settles at the following close. The pm-AMM requires more than 300 seconds between a market's creation and its end time, and the extra lead absorbs network delay.
+- **Schedule:** daily ladders settle at 16:00 UTC. Weekly ladders settle on Fridays at 16:00 UTC and open up to a week ahead. An asset has one ladder per close, so on Fridays the weekly ladder is also that day's ladder. A ladder planned less than 10 minutes before a close settles at the following close. The pm-AMM requires more than 300 seconds between a market's creation and its end time, and the extra lead absorbs network delay.
 - **Reference pool:** the asset's deepest trusted pool quoted in USDC or USDT (section 4.3), chosen when the ladder opens and named in its rules.
 - **Cross-check source:** the asset's Pyth USD feed, named in its rules when one exists.
 - **Settlement value:** `V = TWAP(reference pool, [T − 5 min, T))` (section 4.1).

@@ -24,7 +24,7 @@ Every Prelist market is a **ladder**: one question, "what will this token be wor
 - Each rung is its own market on the [pm-AMM](https://www.paradigm.xyz/writing/pm-amm), an automated market maker designed for outcome tokens.
 - A keeper creates ladders, prices their starting odds, settles them from [CoinGecko](https://www.coingecko.com/en/api) pool data at a fixed time, and publishes every input.
 
-The same engine runs **launch ladders** (a token's FDV one day after launch) and **price ladders** (an asset's price at a daily close). Daily SOL price ladders run on devnet now; launch ladders are demonstrated on 13 past launches in [replays](#launch-replays).
+The same engine runs **launch ladders** (a token's FDV one day after launch) and **price ladders** (an asset's price at a daily or weekly close). Daily and weekly SOL price ladders run on devnet now; launch ladders are demonstrated on 13 past launches in [replays](#launch-replays).
 
 ## Try it in two minutes
 
@@ -149,12 +149,12 @@ Create a one-hour SOL ladder and open http://localhost:3000. The running keeper 
 pnpm --filter @prelist/keeper create-ladder -- --minutes 60 --budget 60
 ```
 
-Optional: `PRELIST_SPONSOR_KEYPAIR` (a second funded devnet key) lets wallets without SOL trade; `AUTO_CREATE=true` keeps a daily SOL ladder open. Every variable is described in [`.env.example`](.env.example).
+Optional: `PRELIST_SPONSOR_KEYPAIR` (a second funded devnet key) lets wallets without SOL trade; `AUTO_CREATE=true` keeps a daily and a weekly (Friday) SOL ladder open. Every variable is described in [`.env.example`](.env.example).
 
 ## Tests
 
 ```bash
-pnpm test        # 327 tests across all packages
+pnpm test        # 329 tests across all packages
 pnpm typecheck
 pnpm lint
 ```

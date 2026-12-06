@@ -1,6 +1,6 @@
 import { serve } from "@hono/node-server";
 import { loadConfig } from "./config";
-import { ensureDailyLadders, resumeCreating } from "./jobs/create";
+import { ensureDailyLadders, ensureWeeklyLadders, resumeCreating } from "./jobs/create";
 import { samplePyth } from "./jobs/sample";
 import { settleDue } from "./jobs/settle";
 import { takeSnapshots } from "./jobs/snapshot";
@@ -26,8 +26,10 @@ const scheduler = new Scheduler(log)
     due: everyMinutes(5, 35, 55),
     run: async () => {
       await resumeCreating(deps);
-      if (config.AUTO_CREATE)
-        await ensureDailyLadders(deps, config.assets, config.LADDER_BUDGET_USDC);
+      if (!config.AUTO_CREATE) return;
+      // Weekly first: on Thursdays the next daily close is that Friday's, which it already covers.
+      await ensureWeeklyLadders(deps, config.assets, config.LADDER_BUDGET_USDC);
+      await ensureDailyLadders(deps, config.assets, config.LADDER_BUDGET_USDC);
     },
   });
 

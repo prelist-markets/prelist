@@ -3,6 +3,7 @@ import {
   allocateLiquidity,
   annualisedVolatility,
   nextDailySettlement,
+  nextWeeklySettlement,
   planPriceLadder,
   RULES,
   referencePool,
@@ -169,17 +170,38 @@ export async function resumeCreating(deps: Deps): Promise<void> {
   }
 }
 
-/** Ensures each asset has a ladder for the next daily close (market rules 3.1). */
-export async function ensureDailyLadders(
+/**
+ * Ensures each asset has a ladder for one close. There is one ladder per asset per close, so
+ * the Friday daily close and the weekly close share a ladder (market rules 3.1).
+ */
+async function ensureLadders(
   deps: Deps,
   assets: readonly AssetConfig[],
   budgetUsdc: number,
+  settleTime: number,
 ): Promise<void> {
-  const settleTime = nextDailySettlement(deps.now());
   for (const asset of assets) {
     if (await findLadder(deps.db, asset.mint, new Date(settleTime * 1000))) continue;
     await createPriceLadder(deps, { asset, settleTime, budgetUsdc });
   }
+}
+
+/** A ladder for the next daily close, 16:00 UTC (market rules 3.1). */
+export function ensureDailyLadders(
+  deps: Deps,
+  assets: readonly AssetConfig[],
+  budgetUsdc: number,
+): Promise<void> {
+  return ensureLadders(deps, assets, budgetUsdc, nextDailySettlement(deps.now()));
+}
+
+/** A ladder for the next Friday close, open all week (market rules 3.1). */
+export function ensureWeeklyLadders(
+  deps: Deps,
+  assets: readonly AssetConfig[],
+  budgetUsdc: number,
+): Promise<void> {
+  return ensureLadders(deps, assets, budgetUsdc, nextWeeklySettlement(deps.now()));
 }
 
 function formatClose(settleTime: number): string {

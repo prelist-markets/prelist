@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   createPriceLadder,
   ensureDailyLadders,
+  ensureWeeklyLadders,
   type PriceLadderModel,
   resumeCreating,
 } from "../src/jobs/create";
@@ -113,6 +114,25 @@ describe("create", () => {
     const ladders = await listLadders(k.db, ["open"]);
     expect(ladders).toHaveLength(1);
     expect(ladders[0]?.settleTime.toISOString()).toBe("2026-12-10T16:00:00.000Z");
+  });
+
+  it("keeps a ladder open for the next Friday close", async () => {
+    const k = await kit(START);
+    await ensureWeeklyLadders(k, [SOL_ASSET], 60);
+    await ensureWeeklyLadders(k, [SOL_ASSET], 60);
+    const ladders = await listLadders(k.db, ["open"]);
+    expect(ladders).toHaveLength(1);
+    expect(ladders[0]?.settleTime.toISOString()).toBe("2026-12-11T16:00:00.000Z");
+  });
+
+  it("shares the Friday close between the daily and weekly ladders", async () => {
+    const k = await kit(START);
+    await ensureWeeklyLadders(k, [SOL_ASSET], 60);
+    // Thursday after the close: the next daily close is Friday's.
+    k.clock.now = Date.parse("2026-12-10T17:00:00Z") / 1000;
+    await ensureDailyLadders(k, [SOL_ASSET], 60);
+    const ladders = await listLadders(k.db, ["open"]);
+    expect(ladders.map((l) => l.settleTime.toISOString())).toEqual(["2026-12-11T16:00:00.000Z"]);
   });
 });
 
