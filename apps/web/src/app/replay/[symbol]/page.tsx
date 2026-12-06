@@ -2,6 +2,7 @@ import { RULES } from "@prelist/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { WindowChart } from "@/components/charts/window-chart";
 import { SourceNote } from "@/components/layout/data-attribution";
 import { PageShell } from "@/components/layout/page-shell";
 import { Num } from "@/components/ui/num";
@@ -222,7 +223,56 @@ export default async function ReplayPage({ params }: PageProps<"/replay/[symbol]
               {quote ? `, in ${quote}` : ""}
             </span>
           </PanelHeader>
-          {rows.length > 0 ? (
+          {rows.length > 0 && quote !== "SOL" ? (
+            <>
+              <div className="border-line border-b px-5 pt-4 pb-3">
+                <WindowChart
+                  labels={rows.map((row) => formatUtcClock(iso(row.time)).replace(" UTC", ""))}
+                  series={[
+                    {
+                      name: shown?.name ?? "Reference pool",
+                      values: rows.map((row) => (row.carried ? null : row.close)),
+                      tone: "primary",
+                      used: true,
+                    },
+                  ]}
+                  average={shown?.twap.value ?? null}
+                  averageLabel="30-minute TWAP"
+                />
+              </div>
+              <details className="border-line border-b">
+                <summary className="cursor-pointer px-5 py-3 text-muted-foreground text-xs">
+                  Every minute
+                </summary>
+                <ol className="m-0 grid list-none grid-cols-2 p-0 sm:grid-cols-3">
+                  {rows.map((row) => (
+                    <li
+                      key={row.time}
+                      className="flex items-baseline justify-between gap-2 border-line border-b px-4 py-2 text-xs"
+                    >
+                      <span className="num text-muted-foreground">
+                        {formatUtcClock(iso(row.time))}
+                      </span>
+                      <span
+                        className={cn(
+                          "num",
+                          row.carried ? "text-muted-foreground" : "text-foreground",
+                        )}
+                        title={
+                          row.carried
+                            ? "No trade this minute: the last close carries forward"
+                            : undefined
+                        }
+                      >
+                        {quotePrice(row.close, quote)}
+                        {row.carried ? " ↓" : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            </>
+          ) : rows.length > 0 ? (
             <ol className="m-0 grid list-none grid-cols-2 p-0 sm:grid-cols-3">
               {rows.map((row) => (
                 <li

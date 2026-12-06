@@ -1,6 +1,5 @@
-import { formatSettlementValue, formatStrike } from "@/lib/format";
+import { formatSettlementValue, formatStrike, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { ListRung } from "@/server/home";
 
 /**
  * A settled ladder at a glance: one cell per rung in strike order, YES below the settlement value
@@ -9,13 +8,18 @@ import type { ListRung } from "@/server/home";
 export function OutcomeStrip({
   rungs,
   value,
+  kind = "price",
   className,
 }: {
   /** Ascending by strike. */
-  rungs: ListRung[];
+  rungs: { strike: number; outcome: "YES" | "NO" | null }[];
   value: number | null;
+  /** FDV ladders show values abbreviated, like $5.18B. */
+  kind?: "price" | "fdv";
   className?: string;
 }) {
+  const formatValue = (v: number) =>
+    kind === "fdv" ? formatUsd(v, { context: "compact" }) : formatSettlementValue(v);
   // The value sits after the last rung it cleared: YES only when strictly above the strike.
   const cleared = value === null ? 0 : rungs.filter((rung) => value > rung.strike).length;
   const marker = rungs.length > 0 ? (cleared / rungs.length) * 100 : 0;
@@ -28,7 +32,7 @@ export function OutcomeStrip({
       aria-label={
         value === null
           ? `${rungs.length} rungs, not settled`
-          : `Settled at ${formatSettlementValue(value)}: ${yes} YES, ${rungs.length - yes} NO`
+          : `Settled at ${formatValue(value)}: ${yes} YES, ${rungs.length - yes} NO`
       }
     >
       {value !== null ? (
@@ -37,7 +41,7 @@ export function OutcomeStrip({
             className="num absolute top-0 whitespace-nowrap text-[11px] text-foreground"
             style={{ left: `${marker}%`, transform: `translateX(${shift})` }}
           >
-            {formatSettlementValue(value)}
+            {formatValue(value)}
           </span>
         </span>
       ) : null}
@@ -69,8 +73,8 @@ export function OutcomeStrip({
         ) : null}
       </span>
       <figcaption className="num flex justify-between text-[11px] text-muted-foreground">
-        <span>{formatStrike(rungs[0]?.strike)}</span>
-        <span>{formatStrike(rungs.at(-1)?.strike)}</span>
+        <span>{formatStrike(rungs[0]?.strike, kind)}</span>
+        <span>{formatStrike(rungs.at(-1)?.strike, kind)}</span>
       </figcaption>
     </figure>
   );

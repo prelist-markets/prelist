@@ -2,6 +2,7 @@ import type { ReplayInputs, ReplayPool } from "@prelist/data";
 import { describe, expect, it } from "vitest";
 import recorded from "../data/replays.json";
 import {
+  calibration,
   type ReplayPoolResult,
   type ReplayResult,
   rankReplayPools,
@@ -148,5 +149,30 @@ describe("recorded launches", () => {
     expect(summary.rungCount).toBe(36);
     expect(summary.brier).toBeGreaterThan(0);
     expect(summary.brier).toBeLessThan(0.25);
+  });
+});
+
+describe("calibration", () => {
+  it("bins forecasts and compares the mean forecast with the share that resolved YES", () => {
+    const bins = calibration(
+      [
+        { probability: 0.1, outcome: false },
+        { probability: 0.15, outcome: true },
+        { probability: 0.9, outcome: true },
+        { probability: 1, outcome: true },
+      ],
+      5,
+    );
+    expect(bins).toHaveLength(5);
+    expect(bins[0]).toMatchObject({ from: 0, to: 0.2, count: 2, observed: 0.5 });
+    expect(bins[0]?.forecast).toBeCloseTo(0.125);
+    expect(bins[2]).toMatchObject({ count: 0, forecast: null, observed: null });
+    // The top bin keeps a forecast of exactly 1.
+    expect(bins[4]).toMatchObject({ count: 2, observed: 1 });
+  });
+
+  it("counts every recorded replay rung once", () => {
+    const summary = summarizeReplays(recorded as unknown as ReplayInputs[]);
+    expect(summary.calibration.reduce((sum, bin) => sum + bin.count, 0)).toBe(summary.rungCount);
   });
 });

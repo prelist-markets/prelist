@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CalibrationChart } from "@/components/charts/calibration-chart";
+import { FdvStrip } from "@/components/charts/fdv-strip";
+import { OutcomeStrip } from "@/components/ladders/outcome-strip";
 import { SourceNote } from "@/components/layout/data-attribution";
 import { PageShell } from "@/components/layout/page-shell";
 import { Num } from "@/components/ui/num";
 import { Panel, PanelHeader } from "@/components/ui/panel";
-import { Stat, StatList } from "@/components/ui/stat";
-import { formatStrike } from "@/lib/format";
+import { formatChance, formatStrike } from "@/lib/format";
 import { STATUS_LABELS } from "@/lib/replay";
 import { formatUtcDated } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -30,7 +32,8 @@ function recordedOn(iso: string): string {
 }
 
 export default function ReplayIndexPage() {
-  const { results, ladders, brier, rungCount } = getReplays();
+  const { results, ladders, brier, rungCount, calibration } = getReplays();
+  const held = results.filter((r) => r.status !== "settled");
   const settled = results.filter((r) => r.status === "settled").length;
   const recordedAt = results[0]?.recordedAt;
 
@@ -41,21 +44,74 @@ export default function ReplayIndexPage() {
           Launch replays
         </h1>
         <p className="m-0 text-muted-foreground leading-relaxed">
-          The launch settlement engine, run on {results.length} past Solana launches. Each replay
-          finds the launch, picks the pool, computes the 30-minute TWAP and the day-one FDV, then
-          resolves the ladder Prelist would have opened, built only from launches that had already
-          settled. Nothing here traded; these are not markets.
+          The launch settlement engine on {results.length} past Solana launches, using only data
+          from before each one. Nothing here traded.
         </p>
       </section>
 
-      <StatList aria-label="Replay summary">
-        <Stat label="Launches">{results.length}</Stat>
-        <Stat label="Settled">{settled}</Stat>
-        <Stat label="Held for review">{results.length - settled}</Stat>
-        <Stat label={`Brier score, ${rungCount} rungs`}>
-          <Num value={brier}>{brier === null ? "—" : brier.toFixed(3)}</Num>
-        </Stat>
-      </StatList>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <Panel className="flex flex-col">
+          <PanelHeader>
+            <h2 className="m-0 font-semibold text-base">Day-one value</h2>
+            <span className="text-muted-foreground text-xs">
+              {settled} settled · {held.length} held · log scale
+            </span>
+          </PanelHeader>
+          <div className="flex flex-1 flex-col justify-center gap-5 px-5 py-6">
+            <FdvStrip
+              points={results.flatMap((r) =>
+                r.fdv === null
+                  ? []
+                  : [{ symbol: r.symbol, fdv: r.fdv, href: `/replay/${replaySlug(r.symbol)}` }],
+              )}
+            />
+            {held.length > 0 ? (
+              <p className="m-0 text-muted-foreground text-xs">
+                Held for review: {held.map((r) => r.symbol).join(", ")}
+              </p>
+            ) : null}
+          </div>
+        </Panel>
+        <Panel className="flex flex-col">
+          <PanelHeader>
+            <h2 className="m-0 font-semibold text-base">Were the odds right?</h2>
+            <span className="text-muted-foreground text-xs">{rungCount} rungs</span>
+          </PanelHeader>
+          <div className="flex flex-col gap-4 px-5 py-5">
+            <CalibrationChart bins={calibration} />
+            <p className="m-0 text-muted-foreground text-xs">
+              On the diagonal, the odds matched what happened. Brier score{" "}
+              <Num value={brier} className="text-foreground">
+                {brier === null ? "—" : brier.toFixed(3)}
+              </Num>
+              ; a coin flip scores 0.250.
+            </p>
+            <details className="text-xs">
+              <summary className="cursor-pointer text-muted-foreground">Show the numbers</summary>
+              <table className="mt-2 w-full border-collapse text-left">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="py-1 font-normal">Odds</th>
+                    <th className="py-1 text-right font-normal">Rungs</th>
+                    <th className="py-1 text-right font-normal">Avg odds</th>
+                    <th className="py-1 text-right font-normal">Resolved YES</th>
+                  </tr>
+                </thead>
+                <tbody className="num">
+                  {calibration.map((bin) => (
+                    <tr key={bin.from} className="border-line border-t">
+                      <td className="py-1">{`${bin.from * 100}–${bin.to * 100}%`}</td>
+                      <td className="py-1 text-right">{bin.count}</td>
+                      <td className="py-1 text-right">{formatChance(bin.forecast)}</td>
+                      <td className="py-1 text-right">{formatChance(bin.observed)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          </div>
+        </Panel>
+      </div>
 
       <Panel className="overflow-hidden">
         <div
@@ -72,7 +128,6 @@ export default function ReplayIndexPage() {
         <ol className="m-0 list-none p-0">
           {results.map((r) => {
             const ladder = ladders.get(r.mint);
-            const yes = ladder?.rungs.filter((rung) => rung.outcome === "YES").length ?? 0;
             return (
               <li key={r.mint} className="border-line border-b last:border-b-0">
                 <Link
@@ -97,11 +152,18 @@ export default function ReplayIndexPage() {
                     )}
                   </span>
                   <span className="order-4 col-span-2 text-muted-foreground text-xs sm:order-none sm:col-span-1 sm:text-right sm:text-sm">
-                    {r.status !== "settled"
-                      ? STATUS_LABELS[r.status]
-                      : ladder
-                        ? `${yes} of ${ladder.rungs.length} rungs YES`
-                        : "Too early for a ladder"}
+                    {r.status !== "settled" ? (
+                      STATUS_LABELS[r.status]
+                    ) : ladder ? (
+                      <OutcomeStrip
+                        rungs={ladder.rungs}
+                        value={r.fdv}
+                        kind="fdv"
+                        className="w-full sm:ml-auto sm:max-w-[240px]"
+                      />
+                    ) : (
+                      "Too early for a ladder"
+                    )}
                   </span>
                 </Link>
               </li>
@@ -110,11 +172,17 @@ export default function ReplayIndexPage() {
         </ol>
       </Panel>
 
-      <Panel>
-        <PanelHeader>
-          <h2 className="m-0 font-semibold text-base">How a replay differs from a live ladder</h2>
-        </PanelHeader>
-        <ul className="m-0 flex list-disc flex-col gap-2.5 py-5 pr-5 pl-10 text-muted-foreground text-sm leading-relaxed">
+      <details className="group rounded-xl border border-line bg-panel">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 font-semibold text-base [&::-webkit-details-marker]:hidden">
+          How a replay differs from a live ladder
+          <span
+            aria-hidden
+            className="num font-normal text-muted-foreground transition-transform duration-200 ease-out group-open:rotate-45"
+          >
+            +
+          </span>
+        </summary>
+        <ul className="m-0 flex list-disc flex-col gap-2.5 border-line border-t py-5 pr-5 pl-10 text-muted-foreground text-sm leading-relaxed">
           <li>
             <span className="text-foreground">Launch time</span> is the first hour with a trade in a
             trusted pool. A live launch ladder uses the announced time; pools are often created days
@@ -141,7 +209,7 @@ export default function ReplayIndexPage() {
             when no recomputable price exists.
           </li>
         </ul>
-      </Panel>
+      </details>
 
       <SourceNote>
         Pool data recorded{recordedAt ? ` on ${recordedOn(recordedAt)}` : ""}; the engine runs on

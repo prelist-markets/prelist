@@ -198,6 +198,42 @@ export interface ReplaySummary {
   /** Over every resolved replayed rung; null when there are none. */
   brier: number | null;
   rungCount: number;
+  calibration: CalibrationBin[];
+}
+
+export interface CalibrationBin {
+  /** Forecast probability range, [from, to); the last bin includes 1. */
+  from: number;
+  to: number;
+  /** Rungs whose starting YES probability fell in the range. */
+  count: number;
+  /** Mean forecast probability of those rungs; null when empty. */
+  forecast: number | null;
+  /** Share of those rungs that resolved YES; null when empty. */
+  observed: number | null;
+}
+
+/** Groups forecasts into equal probability bins to compare forecast with outcome. */
+export function calibration(
+  forecasts: readonly { probability: number; outcome: boolean }[],
+  bins = 5,
+): CalibrationBin[] {
+  return Array.from({ length: bins }, (_, i) => {
+    const from = i / bins;
+    const to = (i + 1) / bins;
+    const inBin = forecasts.filter(
+      (f) =>
+        f.probability >= from && (f.probability < to || (i === bins - 1 && f.probability <= 1)),
+    );
+    const count = inBin.length;
+    return {
+      from,
+      to,
+      count,
+      forecast: count ? inBin.reduce((sum, f) => sum + f.probability, 0) / count : null,
+      observed: count ? inBin.filter((f) => f.outcome).length / count : null,
+    };
+  });
 }
 
 export function summarizeReplays(inputs: readonly ReplayInputs[]): ReplaySummary {
@@ -213,5 +249,6 @@ export function summarizeReplays(inputs: readonly ReplayInputs[]): ReplaySummary
     ladders,
     brier: forecasts.length > 0 ? brierScore(forecasts) : null,
     rungCount: forecasts.length,
+    calibration: calibration(forecasts),
   };
 }
