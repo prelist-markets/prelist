@@ -28,6 +28,8 @@ The same engine runs **launch ladders** (a token's FDV one day after launch) and
 
 ## Try it in two minutes
 
+![The landing page: today's SOL ladder with live odds, and an explainer that turns a rung's price into a payout](docs/images/landing.png)
+
 1. Open [prelist-markets.vercel.app](https://prelist-markets.vercel.app) and choose **Trade the live ladder**, or pick one under **Ladders**.
 2. **Connect wallet → Start with a burner wallet.** The burner gets 1,000 test USDC, and Prelist pays its network fees, so it needs no SOL. Phantom, Solflare and Backpack on devnet work too.
 3. Pick a rung and buy YES or NO. The quote is simulated on-chain against the live pool; the trade cancels if the fill would be more than 1% worse.
@@ -45,7 +47,7 @@ Rules are fixed before trading opens ([docs/market-rules.md](docs/market-rules.m
 - **Guards:** a TWAP needs trades in at least half its minutes; thin or missing data falls back to a backup pool, then to manual review. Price ladders are cross-checked against Pyth's on-chain feed (or the backup pool), and a gap above 0.5% holds settlement for review.
 - **Evidence:** every settlement publishes each minute's close, the pools used, every CoinGecko request with its time, and every resolution transaction.
 
-![An evidence record: the settlement window minute by minute, the cross-check and each rung's resolution transaction](docs/images/evidence.png)
+![An evidence record: the settlement window charted for each source, the minute closes, and each rung's resolution transaction](docs/images/evidence.png)
 
 ## Launch replays
 
@@ -53,10 +55,12 @@ Rules are fixed before trading opens ([docs/market-rules.md](docs/market-rules.m
 
 - **8 launches settle**, from DRIFT at $307M to TRUMP at $60.7B. **5 are held for review**, as the live rules would do: JUP, W, CLOUD and PUMP had no trusted pool trading in half the window's minutes, and KMNO traded mostly against SOL at a time when no SOL pool has minute history to convert with.
 - **No hindsight.** Each ladder's starting odds come only from launches that had already settled when it launched (the comparable-launch model in [rules section 7](docs/market-rules.md#7-comparable-launch-model)).
-- **Accuracy.** Those odds score a Brier score of 0.220 over 36 rungs. Lower is better; always guessing 50% scores 0.25.
+- **Accuracy.** Those odds score a Brier score of 0.220 over 36 rungs. Lower is better; always guessing 50% scores 0.25. A calibration chart on the replays page plots starting odds against how often rungs resolved YES.
 - **Auditable.** The CoinGecko inputs are recorded once, with every request and its time, in [`apps/web/src/data/replays.json`](apps/web/src/data/replays.json). The engine reruns on that record whenever a page renders. Where a replay has to differ from a live ladder (no past liquidity, so the pool is the one that traded most), the page says so.
 
-![The ME replay: the ladder it would have opened, the settlement window and every candidate pool](docs/images/replay.png)
+![Launch replays: day-one values on a log scale, the calibration chart and each launch's outcome](docs/images/replays.png)
+
+![The ME replay: the ladder it would have opened, the settlement window charted minute by minute, and every candidate pool](docs/images/replay.png)
 
 ## How the CoinGecko API is used
 
@@ -149,7 +153,7 @@ Optional: `PRELIST_SPONSOR_KEYPAIR` (a second funded devnet key) lets wallets wi
 ## Tests
 
 ```bash
-pnpm test        # 309 tests across all packages
+pnpm test        # 318 tests across all packages
 pnpm typecheck
 pnpm lint
 ```
