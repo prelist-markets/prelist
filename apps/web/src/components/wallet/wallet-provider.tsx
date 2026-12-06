@@ -73,7 +73,7 @@ function writeMode(mode: Mode) {
 /** Submits the signed transaction through the server, which sends and confirms it. */
 async function submit(
   signed: VersionedTransaction,
-  { blockhash, lastValidBlockHeight }: { blockhash: string; lastValidBlockHeight: number },
+  { blockhash, lastValidBlockHeight }: { blockhash: string; lastValidBlockHeight?: number },
 ): Promise<string> {
   // Fields are picked explicitly: spreading a wider object here once replaced the signed bytes.
   const { signature } = await postJson<{ signature: string }>("/api/send", {

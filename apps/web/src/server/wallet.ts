@@ -22,7 +22,8 @@ const address = z.string().refine((value) => {
 export const sendRequest = z.object({
   transaction: z.string().min(100).max(1_700),
   blockhash: z.string().min(32).max(44),
-  lastValidBlockHeight: z.number().int().positive(),
+  // Blink transactions arrive without it: the Actions spec returns only the transaction.
+  lastValidBlockHeight: z.number().int().positive().optional(),
 });
 
 export const faucetRequest = z.object({ wallet: address });
@@ -45,12 +46,13 @@ export async function sendSigned(
   } catch (error) {
     throw explainSend(error);
   }
+  // Without the sender's height, the current one is a safe upper bound: an expired
+  // transaction is only reported a little later, never a landed one missed.
+  const lastValidBlockHeight =
+    input.lastValidBlockHeight ??
+    (await connection.getLatestBlockhash("confirmed")).lastValidBlockHeight;
   const result = await connection.confirmTransaction(
-    {
-      signature,
-      blockhash: input.blockhash,
-      lastValidBlockHeight: input.lastValidBlockHeight,
-    },
+    { signature, blockhash: input.blockhash, lastValidBlockHeight },
     "confirmed",
   );
   if (result.value.err) {

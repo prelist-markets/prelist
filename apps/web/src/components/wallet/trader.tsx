@@ -11,7 +11,7 @@ export interface Trader {
   /** Signs the unsigned base64 transaction, sends it and resolves with the confirmed signature. */
   signAndSend(
     transaction: string,
-    blockhash: { blockhash: string; lastValidBlockHeight: number },
+    blockhash: { blockhash: string; lastValidBlockHeight?: number },
   ): Promise<string>;
 }
 

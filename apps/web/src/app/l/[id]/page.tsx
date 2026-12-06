@@ -33,13 +33,18 @@ async function Ladder({ params }: { params: PageProps<"/l/[id]">["params"] }) {
   return (
     <>
       <section className="flex flex-col gap-4">
-        <nav aria-label="Breadcrumb" className="flex gap-2 text-muted-foreground text-sm">
-          <Link href="/ladders" className="text-inherit">
-            Ladders
+        <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+          <nav aria-label="Breadcrumb" className="flex gap-2 text-muted-foreground">
+            <Link href="/ladders" className="text-inherit">
+              Ladders
+            </Link>
+            <span aria-hidden>/</span>
+            <span>{ladder.title}</span>
+          </nav>
+          <Link href={`/l/${ladder.id}/blink`} className="text-muted-foreground">
+            Share as a blink
           </Link>
-          <span aria-hidden>/</span>
-          <span>{ladder.title}</span>
-        </nav>
+        </div>
         <h1 className="m-0 text-balance font-semibold text-[28px] leading-tight tracking-[-0.025em] sm:text-[34px]">
           {ladderQuestion(ladder)}
         </h1>
