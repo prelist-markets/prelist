@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Outcome } from "./ladder";
 import type { Portfolio, PositionView } from "./portfolio";
-import { averageCosts, portfolioTotals } from "./portfolio";
+import { averageCosts, portfolioTotals, splitCost } from "./portfolio";
 
 const position = (overrides: Partial<PositionView>): PositionView => ({
   rungIndex: 0,
@@ -126,5 +126,24 @@ describe("averageCosts", () => {
     ]);
     expect(costs.get("l:0:YES")).toBe(0.5);
     expect(costs.has("l:0:NO")).toBe(false);
+  });
+});
+
+describe("splitCost", () => {
+  it("splits a range payment by what each pool received", () => {
+    // 10 USDC paid; the pools received 3.92 and 5.88 after the 2% fee.
+    expect(splitCost(10_000_000n, [3_920_000n, 5_880_000n])).toEqual([4_000_000n, 6_000_000n]);
+  });
+
+  it("gives the rounding remainder to the last leg", () => {
+    const parts = splitCost(10n, [1n, 1n, 1n]);
+    expect(parts).toEqual([3n, 3n, 4n]);
+    expect(parts.reduce((a, b) => a + b, 0n)).toBe(10n);
+  });
+
+  it("keeps a single leg whole and splits evenly without inflows", () => {
+    expect(splitCost(7n, [5n])).toEqual([7n]);
+    expect(splitCost(7n, [0n, 0n])).toEqual([3n, 4n]);
+    expect(splitCost(7n, [])).toEqual([]);
   });
 });

@@ -29,6 +29,13 @@ export {
   readPythPrice,
 } from "./pyth";
 export { minimumOutput, quoteSwap, type SwapQuote } from "./quote";
+export {
+  quoteRange,
+  type RangeInput,
+  type RangeQuote,
+  rangeInstructions,
+  splitRangeAmount,
+} from "./range";
 export { ChainError, sendInstructions, toChainError } from "./send";
 export { unsignedTransaction } from "./transaction";
 export {

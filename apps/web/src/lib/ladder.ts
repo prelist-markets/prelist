@@ -96,6 +96,42 @@ export interface TradeTransaction {
   lastValidBlockHeight: number;
 }
 
+/** A bet that the value settles in (lower strike, upper strike]: YES below, NO above. */
+export interface RangeQuoteRequest {
+  ladderId: string;
+  /** Rung indexes; the lower one has the lower strike. */
+  lowerIndex: number;
+  upperIndex: number;
+  /** Total test USDC to spend, as typed. */
+  amount: string;
+  trader?: string;
+}
+
+export interface RangeQuote {
+  /** Raw 6-decimal USDC: the total, and how it splits across the two legs. */
+  amountIn: string;
+  lowerAmount: string;
+  upperAmount: string;
+  /** Raw shares out: YES on the lower rung, NO on the upper. */
+  lowerShares: string;
+  upperShares: string;
+  lowerMinOutput: string;
+  upperMinOutput: string;
+  slippageBps: number;
+  feeUsdc: number;
+  /** Chance the value lands in the range, from the two rungs' prices before the trade. */
+  chance: number;
+  quotedAt: number;
+}
+
+export interface RangeTradeRequest extends RangeQuoteRequest {
+  trader: string;
+  lowerAmount: string;
+  upperAmount: string;
+  lowerMinOutput: string;
+  upperMinOutput: string;
+}
+
 export interface ApiError {
   error: { code: string; message: string };
 }

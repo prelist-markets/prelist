@@ -15,7 +15,19 @@ export function rangeContains(range: PriceRange, value: number): boolean {
 }
 
 /** Chance of each price range, from neighbouring rung prices (market rules 6.1). */
-export function Distribution({ ranges, spot }: { ranges: PriceRange[]; spot: number | null }) {
+export function Distribution({
+  ranges,
+  spot,
+  onPick,
+  picked = null,
+}: {
+  ranges: PriceRange[];
+  spot: number | null;
+  /** Called with a bounded range when its bar is chosen, to bet on it. */
+  onPick?: (range: PriceRange) => void;
+  /** The range currently being bet on, outlined. */
+  picked?: { lower: number | null; upper: number | null } | null;
+}) {
   const peak = Math.max(...ranges.map((r) => r.probability), 0.0001);
   const columns = { gridTemplateColumns: `repeat(${ranges.length}, minmax(0, 1fr))` };
   return (
@@ -24,23 +36,44 @@ export function Distribution({ ranges, spot }: { ranges: PriceRange[]; spot: num
         <div className="grid h-44 items-end gap-2" style={columns}>
           {ranges.map((range) => {
             const current = spot !== null && rangeContains(range, spot);
-            return (
-              <div key={rangeLabel(range)} className="flex h-full flex-col justify-end gap-1.5">
+            const bounded = range.lower !== null && range.upper !== null;
+            const isPicked =
+              picked !== null && picked.lower === range.lower && picked.upper === range.upper;
+            const bar = (
+              <>
                 <span
                   className={cn(
                     "num text-center text-[13px]",
-                    current ? "text-foreground" : "text-muted-foreground",
+                    current || isPicked ? "text-foreground" : "text-muted-foreground",
                   )}
                 >
                   {formatChance(range.probability)}
                 </span>
                 <span
                   className={cn(
-                    "block rounded-t-[3px] bg-yes transition-[height] duration-500 ease-out-expo",
-                    current ? "opacity-100" : "opacity-40",
+                    "block rounded-t-[3px] bg-yes transition-[height,opacity] duration-500 ease-out-expo",
+                    current || isPicked ? "opacity-100" : "opacity-40",
+                    onPick && bounded && "group-hover:opacity-80",
+                    isPicked && "outline outline-2 outline-offset-2 outline-yes",
                   )}
                   style={{ height: `${Math.max(2, (range.probability / peak) * 132)}px` }}
                 />
+              </>
+            );
+            return onPick && bounded ? (
+              <button
+                key={rangeLabel(range)}
+                type="button"
+                onClick={() => onPick(range)}
+                aria-label={`Bet on ${rangeLabel(range)}, ${formatChance(range.probability)}`}
+                aria-pressed={isPicked}
+                className="group flex h-full cursor-pointer flex-col justify-end gap-1.5"
+              >
+                {bar}
+              </button>
+            ) : (
+              <div key={rangeLabel(range)} className="flex h-full flex-col justify-end gap-1.5">
+                {bar}
               </div>
             );
           })}

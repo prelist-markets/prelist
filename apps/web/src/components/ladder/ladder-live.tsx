@@ -1,6 +1,6 @@
 "use client";
 
-import { impliedDistribution } from "@prelist/core";
+import { impliedDistribution, type PriceRange } from "@prelist/core";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -9,6 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { Num } from "@/components/ui/num";
 import { Panel } from "@/components/ui/panel";
+import { Segmented } from "@/components/ui/segmented";
 import { Stat, StatList } from "@/components/ui/stat";
 import { formatChance, formatSettlementValue, formatStrike, formatTokenAmount } from "@/lib/format";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@/lib/ladder";
 import { formatAge, formatCountdown, formatUtcClock, shortAddress } from "@/lib/time";
 import { Distribution, rangeContains } from "./distribution";
+import { RangePanel } from "./range-panel";
 import { RungTable, type Selection } from "./rung-table";
 import { TradePanel } from "./trade-panel";
 import { useNow } from "./use-now";
@@ -155,8 +157,42 @@ export function LadderLive({
     no: live?.rungs.filter((r) => r.winner === "NO").length ?? 0,
   };
 
+  // A range bet: the rung indexes of its lower and upper strikes.
+  const [mode, setMode] = useState<"rung" | "range">("rung");
+  const [range, setRange] = useState<{ lower: number; upper: number } | null>(null);
+  const rangeFor = (r: PriceRange) => {
+    const lower = ladder.rungs.find((rung) => rung.strike === r.lower);
+    const upper = ladder.rungs.find((rung) => rung.strike === r.upper);
+    return lower && upper ? { lower: lower.index, upper: upper.index } : null;
+  };
+  // Default to the likeliest bounded range, else the two rungs around even odds.
+  const defaultRange = () => {
+    if (likely) {
+      const found = rangeFor(likely);
+      if (found) return found;
+    }
+    const at = ladder.rungs.findIndex((rung) => rung.index === selection?.rungIndex);
+    const i = Math.min(Math.max(at, 0), ladder.rungs.length - 2);
+    const lower = ladder.rungs[i];
+    const upper = ladder.rungs[i + 1];
+    return lower && upper ? { lower: lower.index, upper: upper.index } : null;
+  };
+  const activeRange = range ?? (mode === "range" ? defaultRange() : null);
+  const yesPrices = new Map<number, number>(
+    (live?.rungs ?? []).flatMap((r) => (r.yesPrice === null ? [] : [[r.index, r.yesPrice]])),
+  );
+
+  function pickRange(r: PriceRange) {
+    const found = rangeFor(r);
+    if (!found) return;
+    setRange(found);
+    setMode("range");
+    document.getElementById("trade")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function select(next: Selection) {
     setSelection(next);
+    setMode("rung");
     // On narrow screens the trade panel sits below the table.
     if (window.matchMedia("(max-width: 959px)").matches) {
       document.getElementById("trade")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -215,8 +251,30 @@ export function LadderLive({
           spot={spot}
           settlementValue={status === "settled" ? settlementValue : null}
         />
-        <div id="trade" className="flex min-w-0 flex-[1_1_340px] scroll-mt-4 flex-col">
-          {tradable && selectedRung && selectedPrice !== null && selection ? (
+        <div id="trade" className="flex min-w-0 flex-[1_1_340px] scroll-mt-4 flex-col gap-3">
+          {tradable && ladder.rungs.length > 1 ? (
+            <Segmented
+              label="Bet on one rung or a range"
+              value={mode}
+              onValueChange={setMode}
+              options={[
+                { value: "rung", label: "One rung" },
+                { value: "range", label: "Range" },
+              ]}
+              className="grid grid-cols-2 [&>button]:w-full"
+            />
+          ) : null}
+          {tradable && mode === "range" && activeRange ? (
+            <RangePanel
+              ladderId={ladder.id}
+              asset={ladder.assetSymbol}
+              rungs={ladder.rungs}
+              prices={yesPrices}
+              lowerIndex={activeRange.lower}
+              upperIndex={activeRange.upper}
+              onChange={(lower, upper) => setRange({ lower, upper })}
+            />
+          ) : tradable && selectedRung && selectedPrice !== null && selection ? (
             <TradePanel
               ladderId={ladder.id}
               asset={ladder.assetSymbol}
@@ -246,11 +304,23 @@ export function LadderLive({
               Chance of each range, from neighbouring rung prices
             </p>
           </div>
-          <Distribution ranges={distribution.ranges} spot={spot} />
+          <Distribution
+            ranges={distribution.ranges}
+            spot={spot}
+            onPick={pickRange}
+            picked={
+              mode === "range" && activeRange
+                ? {
+                    lower: ladder.rungs.find((r) => r.index === activeRange.lower)?.strike ?? null,
+                    upper: ladder.rungs.find((r) => r.index === activeRange.upper)?.strike ?? null,
+                  }
+                : null
+            }
+          />
           <SourceNote>
             {spot !== null && likely && distribution.ranges.some((r) => rangeContains(r, spot))
-              ? `The brighter bar holds ${ladder.assetSymbol}'s current price. Rung odds from the pm-AMM; spot`
-              : "Rung odds from the pm-AMM; spot"}
+              ? `The brighter bar holds ${ladder.assetSymbol}'s current price. Pick a middle bar to bet on that range. Rung odds from the pm-AMM; spot`
+              : "Pick a middle bar to bet on that range. Rung odds from the pm-AMM; spot"}
           </SourceNote>
         </Panel>
       ) : distribution && !distribution.ordered && tradable ? (

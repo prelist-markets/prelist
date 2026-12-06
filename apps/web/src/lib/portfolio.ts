@@ -139,3 +139,24 @@ export function averageCosts(fills: readonly CostFill[]): Map<string, number> {
   }
   return averages;
 }
+
+/**
+ * Splits one payment across legs in proportion to what each leg's pool received, in raw units.
+ * The last leg takes the rounding remainder, so the parts always sum to the total.
+ */
+export function splitCost(total: bigint, weights: readonly bigint[]): bigint[] {
+  const sum = weights.reduce((a, b) => a + (b > 0n ? b : 0n), 0n);
+  if (weights.length === 0) return [];
+  if (sum === 0n) {
+    // No vault inflow to go by: split evenly.
+    const each = total / BigInt(weights.length);
+    return weights.map((_, i) => (i === weights.length - 1 ? total - each * BigInt(i) : each));
+  }
+  let given = 0n;
+  return weights.map((weight, i) => {
+    if (i === weights.length - 1) return total - given;
+    const part = (total * (weight > 0n ? weight : 0n)) / sum;
+    given += part;
+    return part;
+  });
+}

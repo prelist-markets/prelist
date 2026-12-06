@@ -32,7 +32,7 @@ The same engine runs **launch ladders** (a token's FDV one day after launch) and
 
 1. Open [prelist-markets.vercel.app](https://prelist-markets.vercel.app) and choose **Trade the live ladder**, or pick one under **Ladders**.
 2. **Connect wallet → Start with a burner wallet.** The burner gets 1,000 test USDC, and Prelist pays its network fees, so it needs no SOL. Phantom, Solflare and Backpack on devnet work too.
-3. Pick a rung and buy YES or NO. The quote is simulated on-chain against the live pool; the trade cancels if the fill would be more than 1% worse.
+3. Pick a rung and buy YES or NO. The quote is simulated on-chain against the live pool; the trade cancels if the fill would be more than 1% worse. Or switch to **Range** (or click a bar of the distribution) to bet that the price lands between two strikes.
 4. Switch to **Sell** to sell shares back to the pool before the close.
 5. After the close, the keeper settles the ladder on its own. Open its record under **Evidence**, then claim winnings from **Portfolio**.
 6. Open **Replays** to watch the launch settlement engine run on past Solana launches.
@@ -80,6 +80,7 @@ Every request is stored with its endpoint, parameters and fetch time in the sett
 
 - **Markets.** Every rung is a pm-AMM market on Solana devnet (program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y`), created with an absolute end time and seeded with test USDC by the keeper. YES and NO are SPL tokens that wallets and other apps can read.
 - **Trading.** Quotes are exact simulations of the swap against the live pool. Buys, sells and claims are built server-side, signed by the trader's wallet, and always carry a minimum output. Claims for many rungs are packed into as few transactions as fit.
+- **Range bets.** YES on the lower strike and NO on the upper one ([market rules 6.2](docs/market-rules.md)), bought in one transaction so both legs fill or neither does. The quote simulates both swaps together, and the portfolio splits the single payment between the legs using what each rung's pool vault received.
 - **Sponsored fees.** A sponsor key pays network fees and account rent, so a new wallet can trade with no SOL. It only signs transactions the app built.
 - **Wallets.** A browser burner wallet, plus Phantom, Solflare and Backpack through Wallet Standard.
 - **Settlement.** The keeper resolves each rung on-chain after the close; the program refuses resolution before the end time. The Pyth cross-check reads Pyth's on-chain SOL/USD account on mainnet once a minute during the window.
@@ -153,7 +154,7 @@ Optional: `PRELIST_SPONSOR_KEYPAIR` (a second funded devnet key) lets wallets wi
 ## Tests
 
 ```bash
-pnpm test        # 318 tests across all packages
+pnpm test        # 327 tests across all packages
 pnpm typecheck
 pnpm lint
 ```

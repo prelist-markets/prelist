@@ -2,6 +2,7 @@ import "server-only";
 import { fetchConfirmedTransaction, readMarkets, rungMints, tokenChanges } from "@prelist/chain";
 import { type NewFill, recordFills, rungsByMarket } from "@prelist/db";
 import { PublicKey } from "@solana/web3.js";
+import { splitCost } from "@/lib/portfolio";
 import { getChain, getDb, keeperAuthority } from "./clients";
 import { getSponsor } from "./sponsor";
 
@@ -31,7 +32,8 @@ export async function recordFillsFor(signature: string): Promise<void> {
 
   const wallet = trader.toBase58();
   const changes = tokenChanges(tx.meta, wallet);
-  const usdc = changes.get(context.network.collateralMint.toBase58()) ?? 0n;
+  const collateral = context.network.collateralMint.toBase58();
+  const usdc = changes.get(collateral) ?? 0n;
   const blockTime = new Date(tx.blockTime * 1_000);
   const base = { signature, wallet, blockTime };
 
@@ -46,17 +48,27 @@ export async function recordFillsFor(signature: string): Promise<void> {
 
   const rows: NewFill[] = [];
   const bought = moves.filter((move) => move.yes > 0n || move.no > 0n);
-  // A Prelist buy or sale touches one rung; anything else isn't ours to interpret.
-  if (bought.length === 1 && usdc < 0n) {
-    const [{ rung, yes, no }] = bought as [(typeof bought)[number]];
-    rows.push({
-      ...base,
-      ladderId: rung.ladderId,
-      rungIndex: rung.index,
-      kind: "buy",
-      side: yes > 0n ? "YES" : "NO",
-      usdc: -usdc,
-      shares: yes > 0n ? yes : no,
+  // A Prelist buy touches one rung, a range bet two. Each rung's pool vault shows what its leg
+  // received, which splits the one USDC payment between the legs.
+  const oneSided = bought.every((move) => move.yes > 0n !== move.no > 0n);
+  if (bought.length > 0 && bought.length <= 2 && oneSided && usdc < 0n) {
+    const inflows = bought.map(
+      (move) =>
+        tokenChanges(tx.meta as NonNullable<typeof tx.meta>, move.rung.marketAddress).get(
+          collateral,
+        ) ?? 0n,
+    );
+    const costs = splitCost(-usdc, inflows);
+    bought.forEach(({ rung, yes, no }, i) => {
+      rows.push({
+        ...base,
+        ladderId: rung.ladderId,
+        rungIndex: rung.index,
+        kind: "buy",
+        side: yes > 0n ? "YES" : "NO",
+        usdc: costs[i] ?? 0n,
+        shares: yes > 0n ? yes : no,
+      });
     });
   }
 

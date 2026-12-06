@@ -33,12 +33,12 @@ export class TradeError extends Error {
   }
 }
 
-const RAW = 1_000_000n;
-const MAX_TRADE_USDC = 10_000n * RAW;
+export const RAW = 1_000_000n;
+export const MAX_TRADE_USDC = 10_000n * RAW;
 /** Below this a sale returns fractions of a cent, mostly lost to rounding. */
 const MIN_SELL_SHARES = RAW / 100n;
 
-const publicKey = z.string().refine((value) => {
+export const publicKey = z.string().refine((value) => {
   try {
     return PublicKey.isOnCurve(new PublicKey(value));
   } catch {
@@ -136,7 +136,7 @@ function formatRaw(raw: bigint): string {
   return `${whole.toLocaleString("en-US")}.${cents}`;
 }
 
-function explain(error: unknown, action: "buy" | "sell"): never {
+export function explain(error: unknown, action: "buy" | "sell"): never {
   if (error instanceof TradeError) throw error;
   if (error instanceof ChainError) {
     if (error.is("insufficientBalance") || error.logs.some((l) => /insufficient funds/i.test(l))) {
