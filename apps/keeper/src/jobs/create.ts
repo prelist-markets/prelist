@@ -2,8 +2,10 @@ import { rungName } from "@prelist/chain";
 import {
   allocateLiquidity,
   annualisedVolatility,
+  launchSettlement,
   nextDailySettlement,
   nextWeeklySettlement,
+  planLaunchLadder,
   planPriceLadder,
   RULES,
   referencePool,
@@ -48,6 +50,96 @@ export interface PriceLadderModel {
   poolLiquidityUsd: number | null;
   plannedAt: string;
   rungs: PlannedRung[];
+}
+
+/** Where a launch ladder's median and spread came from (market rules 7), shown on its page. */
+export interface LaunchModelBasis {
+  /** Public sale FDV in USD when the median is set from it (section 7, overrides). */
+  saleFdvUsd: number | null;
+  /** How the spread was fitted, e.g. "stdev of ln(day-one / sale price), 17 MetaDAO launches". */
+  spreadSource: string;
+  comps: number;
+  /** Each comp's day-one ÷ sale price, so anyone can refit the model. */
+  compRatios?: { name: string; ratio: number }[] | undefined;
+}
+
+export interface LaunchLadderModel {
+  method: "launch-lognormal";
+  /** Announced launch time T0, unix seconds. */
+  launchTime: number;
+  /** Where T0 was announced. */
+  launchSource: string;
+  median: number;
+  spread: number;
+  basis: LaunchModelBasis;
+  plannedAt: string;
+  rungs: PlannedRung[];
+}
+
+export interface LaunchLadderInput {
+  symbol: string;
+  mint: string;
+  launchTime: number;
+  launchSource: string;
+  median: number;
+  spread: number;
+  basis: LaunchModelBasis;
+  budgetUsdc: number;
+  title?: string | undefined;
+}
+
+/**
+ * Plans a launch ladder (market rules 3.2, 5.2) from an announced launch time and a fitted
+ * FDV distribution, stores the plan, then creates its rungs. Returns the ladder id. The
+ * reference pool is chosen at settlement, so none is named here.
+ */
+export async function createLaunchLadder(deps: Deps, input: LaunchLadderInput): Promise<string> {
+  const now = deps.now();
+  const settleTime = launchSettlement(input.launchTime);
+  // Eligibility (3.2): the launch time must already be public, and the ladder opens before it.
+  if (input.launchTime <= now) throw new RangeError("the launch has already happened");
+  if (settleTime - now < RULES.minLeadSeconds) {
+    throw new RangeError(`settle time must be at least ${RULES.minLeadSeconds}s away`);
+  }
+  if (!(input.median > 0) || !(input.spread > 0)) throw new RangeError("invalid median or spread");
+
+  const plan = planLaunchLadder({ median: input.median, spread: input.spread });
+  const budget = BigInt(Math.round(input.budgetUsdc * 1e6));
+  const liquidity = allocateLiquidity(
+    plan.rungs.map((r) => r.strike),
+    plan.median,
+    budget,
+  );
+  const model: LaunchLadderModel = {
+    method: "launch-lognormal",
+    launchTime: input.launchTime,
+    launchSource: input.launchSource,
+    median: input.median,
+    spread: input.spread,
+    basis: input.basis,
+    plannedAt: new Date(now * 1000).toISOString(),
+    rungs: plan.rungs.map((r, i) => ({ ...r, liquidity: (liquidity[i] as bigint).toString() })),
+  };
+
+  const ladder = await createLadder(deps.db, {
+    kind: "launch",
+    title: input.title ?? `${input.symbol} launch`,
+    assetSymbol: input.symbol,
+    tokenMint: input.mint,
+    referencePool: null,
+    pythFeedId: null,
+    settleTime: new Date(settleTime * 1000),
+    ruleVersion: RULES.version,
+    model: model as unknown as Record<string, unknown>,
+  });
+  deps.log.info("launch ladder planned", {
+    ladderId: ladder.id,
+    median: input.median,
+    spread: input.spread,
+    rungs: model.rungs.length,
+  });
+  await buildRungs(deps, ladder);
+  return ladder.id;
 }
 
 /**
@@ -116,7 +208,9 @@ export async function createPriceLadder(
  * deterministic, so nothing is created twice.
  */
 export async function buildRungs(deps: Deps, ladder: Ladder): Promise<void> {
-  const model = ladder.model as unknown as PriceLadderModel;
+  const model = ladder.model as unknown as { rungs: PlannedRung[] };
+  // A launch rung's strike is an FDV, so its on-chain name says so.
+  const subject = ladder.kind === "launch" ? `${ladder.assetSymbol} FDV` : ladder.assetSymbol;
   const settleTime = Math.floor(ladder.settleTime.getTime() / 1000);
   const stored = await getLadder(deps.db, ladder.id);
   const done = new Set(stored?.rungs.map((r) => r.index));
@@ -130,7 +224,7 @@ export async function buildRungs(deps: Deps, ladder: Ladder): Promise<void> {
     const created = await deps.chain.createRung({
       ladderId: ladder.id,
       index,
-      name: rungName({ subject: ladder.assetSymbol, strikeUsd: planned.strike, settleTime }),
+      name: rungName({ subject, strikeUsd: planned.strike, settleTime }),
       endTs: settleTime,
       initialPriceBps: planned.initialPriceBps,
       liquidity: BigInt(planned.liquidity),

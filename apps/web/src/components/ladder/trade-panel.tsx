@@ -13,7 +13,7 @@ import { Row } from "@/components/ui/stat";
 import { useTrader } from "@/components/wallet/trader";
 import { useWalletUi } from "@/components/wallet/wallet-provider";
 import { ApiFailure, getJson, postJson } from "@/lib/api";
-import { formatOdds, formatPercent, formatShares, formatStrike, formatUsd } from "@/lib/format";
+import { formatOdds, formatPercent, formatShares, formatUsd } from "@/lib/format";
 import {
   fromRaw,
   type Quote,
@@ -28,6 +28,7 @@ import {
 import type { Portfolio } from "@/lib/portfolio";
 import { explorerTx, shortAddress } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { useStrikeFormat } from "./strike-format";
 import { useNow } from "./use-now";
 
 const BUY_PRESETS = ["10", "25", "100"] as const;
@@ -114,6 +115,7 @@ export function TradePanel({
   side: TradeSide;
   onSideChange: (side: TradeSide) => void;
 }) {
+  const fmt = useStrikeFormat();
   const trader = useTrader();
   const wallet = useWalletUi();
   const queryClient = useQueryClient();
@@ -210,7 +212,7 @@ export function TradePanel({
     if (held > 0) setSellAmount(shareOf(held, 1));
   }
 
-  const strike = formatStrike(rung.strike);
+  const strike = fmt.strike(rung.strike);
   const condition =
     side === "yes" ? `${asset} settles above ${strike}` : `${asset} is at or below ${strike}`;
 

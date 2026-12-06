@@ -8,6 +8,7 @@
     "start:prod": "node --enable-source-maps dist/main.mjs",
     "start": "tsx --env-file-if-exists=../../.env.local src/main.ts",
     "create-ladder": "tsx --env-file-if-exists=../../.env.local scripts/create-ladder.ts",
+    "create-launch-ladder": "tsx --env-file-if-exists=../../.env.local scripts/create-launch-ladder.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

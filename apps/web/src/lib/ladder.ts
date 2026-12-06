@@ -1,5 +1,6 @@
 // Shapes shared by the server routes and the browser. Plain JSON: numbers, strings, no bigint.
 
+import { formatSettlementValue, formatStrike } from "./format";
 import { formatUtc } from "./time";
 
 export type LadderStatus = "creating" | "open" | "settling" | "settled" | "review";
@@ -169,4 +170,32 @@ export function ladderQuestion(
   return ladder.kind === "price"
     ? `Where will ${ladder.assetSymbol} settle on ${when}?`
     : `What will ${ladder.assetSymbol}'s FDV be on ${when}?`;
+}
+
+/** What a rung asks about: the token's price, or its FDV for a launch ladder. */
+export function ladderSubject(ladder: Pick<LadderView, "kind" | "assetSymbol">): string {
+  return ladder.kind === "launch" ? `${ladder.assetSymbol} FDV` : ladder.assetSymbol;
+}
+
+export interface StrikeFormat {
+  strike: (value: number | null | undefined) => string;
+  /** A settlement value, with enough precision to read against the strikes. */
+  value: (value: number | null | undefined) => string;
+  /** "$54.00–55.50", or "$500K–750K"; open ends read "< $54.00" and "> $55.50". */
+  range: (lower: number | null, upper: number | null) => string;
+}
+
+export function strikeFormat(kind: LadderView["kind"]): StrikeFormat {
+  const strike = (v: number | null | undefined) =>
+    kind === "launch" ? formatStrike(v, "fdv") : formatStrike(v);
+  return {
+    strike,
+    value: kind === "launch" ? strike : formatSettlementValue,
+    range: (lower, upper) =>
+      lower === null
+        ? `< ${strike(upper)}`
+        : upper === null
+          ? `> ${strike(lower)}`
+          : `${strike(lower)}–${strike(upper).replace("$", "")}`,
+  };
 }

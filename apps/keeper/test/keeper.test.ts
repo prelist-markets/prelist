@@ -2,9 +2,11 @@ import { RULES } from "@prelist/core";
 import { getEvidence, getLadder, listLadders, pythSamplesFor } from "@prelist/db";
 import { describe, expect, it } from "vitest";
 import {
+  createLaunchLadder,
   createPriceLadder,
   ensureDailyLadders,
   ensureWeeklyLadders,
+  type LaunchLadderModel,
   type PriceLadderModel,
   resumeCreating,
 } from "../src/jobs/create";
@@ -100,6 +102,50 @@ describe("create", () => {
     expect((await getLadder(k.db, open?.id as string))?.rungs).toHaveLength(3);
   });
 
+  it("opens a launch ladder that settles 16:00 UTC the day after launch", async () => {
+    const k = await kit(START);
+    // Launch Thu 10 Dec 19:00 UTC, so the ladder settles Fri 11 Dec 16:00 UTC (rules 3.2).
+    const launchTime = T + 3 * 3600;
+    const id = await createLaunchLadder(k, {
+      symbol: "GARDEN",
+      mint: "Grdn7iUTpmKmhaGRtvDf4sJzccE3Xg54R5HMFpbnmeta",
+      launchTime,
+      launchSource: "https://metadao.fi/companies/gardenly",
+      median: 500_000,
+      spread: 0.6,
+      basis: { saleFdvUsd: 500_000, spreadSource: "test", comps: 0 },
+      budgetUsdc: 60,
+    });
+    const ladder = await getLadder(k.db, id);
+    expect(ladder?.kind).toBe("launch");
+    expect(ladder?.status).toBe("open");
+    expect(ladder?.referencePool).toBeNull();
+    expect(ladder?.settleTime.getTime()).toBe((T + 86_400) * 1000);
+    const model = ladder?.model as unknown as LaunchLadderModel;
+    expect(model.launchTime).toBe(launchTime);
+    const strikes = ladder?.rungs.map((r) => r.strikeUsd) ?? [];
+    expect(strikes.length).toBeGreaterThanOrEqual(RULES.minStrikes);
+    expect(Math.min(...strikes)).toBeLessThan(500_000);
+    expect(Math.max(...strikes)).toBeGreaterThan(500_000);
+    expect(k.chain.createCalls[0]?.name).toMatch(/^GARDEN FDV > \$[\d.,KM]+ · 11 Dec 16:00 UTC$/);
+  });
+
+  it("refuses a launch ladder after the launch", async () => {
+    const k = await kit(START);
+    await expect(
+      createLaunchLadder(k, {
+        symbol: "GARDEN",
+        mint: "Grdn7iUTpmKmhaGRtvDf4sJzccE3Xg54R5HMFpbnmeta",
+        launchTime: START - 60,
+        launchSource: "https://metadao.fi/companies/gardenly",
+        median: 500_000,
+        spread: 0.6,
+        basis: { saleFdvUsd: 500_000, spreadSource: "test", comps: 0 },
+        budgetUsdc: 60,
+      }),
+    ).rejects.toThrow(/already happened/);
+  });
+
   it("refuses a close nearer than the minimum lead", async () => {
     const k = await kit(T - RULES.minLeadSeconds + 60);
     await expect(
@@ -164,7 +210,7 @@ describe("settle", () => {
     expect(settled?.rungs[2]?.outcome).toBe("NO");
 
     const evidence = (await getEvidence(k.db, ladder.id))?.payload as unknown as EvidencePayload;
-    expect(evidence.ruleVersion).toBe("price-2");
+    expect(evidence.ruleVersion).toBe(`price-${RULES.version}`);
     expect(evidence.value).toMatchObject({
       usd: value,
       method: "twap-5m",

@@ -1,5 +1,6 @@
 import { RULES } from "../rules";
 import { fullyDilutedValue } from "./fdv";
+import { minPoolLiquidityUsd } from "./pools";
 import type { TwapResult } from "./twap";
 
 export type LadderKind = "price" | "launch";
@@ -67,7 +68,7 @@ export function decideSettlement(input: SettlementInput): SettlementDecision {
   let fallback: Fallback | null = null;
 
   const thinPool =
-    input.poolLiquidityUsd === null || input.poolLiquidityUsd < rules.minPoolLiquidityUsd;
+    input.poolLiquidityUsd === null || input.poolLiquidityUsd < minPoolLiquidityUsd(kind);
 
   if (thinPool) {
     if (backup === null) {

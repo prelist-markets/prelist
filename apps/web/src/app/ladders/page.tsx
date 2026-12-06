@@ -11,7 +11,8 @@ import { PageShell } from "@/components/layout/page-shell";
 import { Notice, Skeleton } from "@/components/ui/notice";
 import { Num } from "@/components/ui/num";
 import { Panel, PanelHeader } from "@/components/ui/panel";
-import { formatChance, formatStrike, formatUsd } from "@/lib/format";
+import { formatChance, formatUsd } from "@/lib/format";
+import { strikeFormat } from "@/lib/ladder";
 import { formatUtc } from "@/lib/time";
 import { getLadderList, type LadderListItem } from "@/server/home";
 
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 function strikeSpan(item: LadderListItem): string {
-  return `${formatStrike(item.lowestStrike)}–${formatStrike(item.highestStrike).replace("$", "")}`;
+  return strikeFormat(item.kind).range(item.lowestStrike, item.highestStrike);
 }
 
 function LiveCard({ item, serverNow }: { item: LadderListItem; serverNow: number }) {
@@ -53,7 +54,7 @@ function LiveCard({ item, serverNow }: { item: LadderListItem; serverNow: number
         </span>
       </div>
       <div className="px-5 py-3">
-        <MiniLadder rungs={item.rungs} spot={item.spot} asset={item.assetSymbol} />
+        <MiniLadder rungs={item.rungs} spot={item.spot} asset={item.assetSymbol} kind={item.kind} />
       </div>
       <div className="mt-auto flex items-center justify-between gap-3 border-line border-t px-5 py-3.5 text-sm">
         <span className="text-muted-foreground">
@@ -61,7 +62,7 @@ function LiveCard({ item, serverNow }: { item: LadderListItem; serverNow: number
             <>
               Most likely{" "}
               <Num value={null} className="text-foreground">
-                {rangeLabel(item.likely)}
+                {rangeLabel(item.likely, strikeFormat(item.kind))}
               </Num>
               ,{" "}
               <Num value={item.likely.probability} className="text-foreground">

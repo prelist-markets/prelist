@@ -72,14 +72,16 @@ Every price used to settle names its pool or feed, has a timestamp for each inpu
 
 **Stablecoins:** USDC and USDT are counted at $1. On a price ladder, a stablecoin trading more than 0.5% away from $1 shows up as a cross-check difference against the asset's Pyth USD feed, which sends the ladder to manual review. When the cross-check is a backup pool, or on a launch ladder, a depeg isn't detected this way; the evidence names each pool's other token so anyone can check.
 
-**Backup pool:** the deepest trusted pool other than the reference pool with liquidity of at least $50,000. Its value is its TWAP over the same window, computed as in section 4.1.
+**Minimum liquidity:** $50,000 for price ladders and $10,000 for launch ladders. A new token's pools start small, and a higher floor would exclude most of the launches Prelist exists to price. A thinner pool is cheaper to move; the evidence names the reference pool, its liquidity and every candle, so anyone can check the window against the token's other pools.
+
+**Backup pool:** the deepest trusted pool other than the reference pool with at least the minimum liquidity. Its value is its TWAP over the same window, computed as in section 4.1.
 
 **Cross-check (price ladders):** the mean of the ladder's Pyth feed prices at the end of each grid minute (`mₖ + 60 s`). If the ladder has no Pyth feed, or Pyth is unavailable, the backup pool's TWAP is used. If neither is available, the cross-check is skipped and the evidence says so. A cross-check never compares a source with itself.
 
 | Condition at `T` | Action |
 |---|---|
 | Token not launched (launch ladder) | Resolve every rung NO. |
-| Reference pool liquidity below $50,000, or unknown | Use the backup pool's TWAP and record the fallback. If there is no valid backup TWAP, retry every 5 minutes for up to 60 minutes, then escalate to manual review. |
+| Reference pool liquidity below the minimum, or unknown | Use the backup pool's TWAP and record the fallback. If there is no valid backup TWAP, retry every 5 minutes for up to 60 minutes, then escalate to manual review. |
 | Reference TWAP invalid (coverage below 50%) or candles unavailable | Retry every 5 minutes for up to 60 minutes, then use the backup pool's TWAP. If that is also unavailable, escalate to manual review with published reasoning. |
 | Cross-check differs by more than 0.5% (price ladders) | Wait 10 minutes and refetch. If the difference remains, escalate to manual review before resolving. |
 | Total supply unavailable (launch ladder) | Escalate to manual review. |
@@ -160,7 +162,7 @@ Starting odds for launch ladders come from comparable past launches.
 - **Day-one FDV of each comp:** computed with the same method as section 4.2, at 16:00 UTC on the day after its first pool was created.
 - **Fit:** `μ̂ = mean(ln FDVⱼ)` and `ŝ = stdev(ln FDVⱼ)` (sample). Then `m = exp(μ̂)` and `s = ŝ`.
 - **Segments:** a segment (category or launchpad) is used only if it has at least 15 comps; otherwise all comps are used.
-- **Overrides:** the median may be shifted when a public sale price is known. The ladder page shows both the model and the override.
+- **Sale-price model:** when a public sale sets the token's price, the model fits the ratio `r = day-one price ÷ sale price` instead of FDV, over at least 10 past sales on the same launchpad, with the day-one price taken as the mean of the last 30 one-minute closes before 16:00 UTC on the day after each token's first pool, in its deepest USDC pool. This is a starting-odds estimate; settlement always uses section 4. Then `m = sale FDV × exp(mean(ln r))` and `s = stdev(ln r)` (sample). The liquidity floor above doesn't apply here: small sales are the comparable set. The ladder records every comp and its ratio.
 - **Known approximation:** supply is read today, not at each comp's launch. The evidence records this.
 
 ## 8. Calibration
@@ -202,7 +204,7 @@ Each case is a required unit test.
 | 1 | `V` exactly equals a strike | That rung resolves NO |
 | 2 | Some minutes in the window have no trades | Carry forward the last close; TWAP valid while coverage ≥ 50% |
 | 3 | Coverage below 50% | Retry, then backup pool TWAP, then manual review |
-| 4 | Reference pool below $50,000 liquidity | Backup pool TWAP, recorded as a fallback |
+| 4 | Reference pool below the minimum liquidity ($50,000 price, $10,000 launch) | Backup pool TWAP, recorded as a fallback |
 | 5 | Token not launched by `T` | Every rung NO |
 | 6 | Cross-check differs by more than 0.5% | Refetch after 10 minutes; flag for review |
 | 7 | Settlement job restarts midway | Already-resolved rungs are skipped; no double resolution |
@@ -220,3 +222,4 @@ Each case is a required unit test.
 |---|---|---|
 | 1 | 2 Dec 2026 | First rule set. |
 | 2 | 4 Dec 2026 | Candles are read in each pool's other token (section 4.1) instead of a data provider's USD conversion, which mixes in the provider's own stablecoin price: on 3 Dec it valued USDC at $1.0019 for one minute. SOL-priced pools are converted with SOL's reference pool (4.1, step 5). Stablecoin handling is stated in 4.3. Every ladder opened under version 1 was a devnet test ladder and has settled. |
+| 3 | 6 Dec 2026 | Launch ladders need $10,000 of reference-pool liquidity instead of $50,000 (section 4.3), so small launches settle from their own pools. Launch ladders for tokens with a public sale price use the sale-price model (section 7). Price ladders are unchanged. No launch ladder had opened before this version. |

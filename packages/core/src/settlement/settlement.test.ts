@@ -259,6 +259,19 @@ describe("decideSettlement", () => {
     });
   });
 
+  it("holds launch ladders to their own, lower floor of $10,000 (edge case 4, v3)", () => {
+    expect(decideSettlement(launch({ poolLiquidityUsd: 10_000 }))).toMatchObject({
+      source: "twap",
+    });
+    expect(decideSettlement(launch({ poolLiquidityUsd: 9_999 }))).toMatchObject({
+      source: "backup-twap",
+      fallback: "thin-pool",
+    });
+    expect(decideSettlement(price({ poolLiquidityUsd: 10_000 }))).toMatchObject({
+      fallback: "thin-pool",
+    });
+  });
+
   it("retries a thin pool with no valid backup, then escalates", () => {
     const thin = { poolLiquidityUsd: 10, backupTwap: null };
     expect(decideSettlement(price(thin))).toMatchObject({ type: "retry", reason: "no-price" });

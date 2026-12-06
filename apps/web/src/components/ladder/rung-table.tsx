@@ -3,9 +3,10 @@
 import { Num } from "@/components/ui/num";
 import { OddsButton, OutcomeTag, ProbabilityBar } from "@/components/ui/outcome";
 import { Panel } from "@/components/ui/panel";
-import { formatChance, formatOdds, formatSettlementValue, formatStrike } from "@/lib/format";
+import { formatChance, formatOdds } from "@/lib/format";
 import type { LiveRung, RungView, TradeSide } from "@/lib/ladder";
 import { cn } from "@/lib/utils";
+import { useStrikeFormat } from "./strike-format";
 
 export interface Selection {
   rungIndex: number;
@@ -18,7 +19,8 @@ const GRID =
 
 /** A dashed marker between rungs: the current spot, or the settlement value once decided. */
 function Marker({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
-  const text = strong ? formatSettlementValue(value) : formatStrike(value);
+  const fmt = useStrikeFormat();
+  const text = strong ? fmt.value(value) : fmt.strike(value);
   return (
     <div
       className={cn(
@@ -58,6 +60,7 @@ export function RungTable({
   spot: number | null;
   settlementValue: number | null;
 }) {
+  const fmt = useStrikeFormat();
   const byIndex = new Map(live.map((rung) => [rung.index, rung]));
   // Highest strike first: reading down the ladder, YES gets more likely.
   const rows = [...rungs].reverse();
@@ -82,7 +85,7 @@ export function RungTable({
         const below = rows[i + 1];
         const showMarker =
           marker !== null && marker <= rung.strike && (!below || marker > below.strike);
-        const strike = formatStrike(rung.strike);
+        const strike = fmt.strike(rung.strike);
         return (
           <div key={rung.index}>
             {i === 0 && marker !== null && marker > rung.strike ? (

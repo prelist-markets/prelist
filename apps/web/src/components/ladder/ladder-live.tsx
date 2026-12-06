@@ -11,18 +11,21 @@ import { Num } from "@/components/ui/num";
 import { Panel } from "@/components/ui/panel";
 import { Segmented } from "@/components/ui/segmented";
 import { Stat, StatList } from "@/components/ui/stat";
-import { formatChance, formatSettlementValue, formatStrike, formatTokenAmount } from "@/lib/format";
+import { formatChance, formatTokenAmount } from "@/lib/format";
 import {
   isTradable,
   type LadderView,
   type LiveResponse,
   type LiveState,
+  ladderSubject,
+  strikeFormat,
   type TradeSide,
 } from "@/lib/ladder";
 import { formatAge, formatCountdown, formatUtcClock, shortAddress } from "@/lib/time";
 import { Distribution, rangeContains } from "./distribution";
 import { RangePanel } from "./range-panel";
 import { RungTable, type Selection } from "./rung-table";
+import { StrikeFormatProvider } from "./strike-format";
 import { TradePanel } from "./trade-panel";
 import { useNow } from "./use-now";
 
@@ -60,7 +63,7 @@ function ClosedPanel({
         <div className="flex flex-col gap-1">
           <p className="m-0 text-muted-foreground text-xs">Settled at</p>
           <Num value={settlementValue} className="text-[28px] leading-tight tracking-[-0.02em]">
-            {formatSettlementValue(settlementValue)}
+            {strikeFormat(ladder.kind).value(settlementValue)}
           </Num>
         </div>
         <p className="m-0 text-sm">
@@ -95,8 +98,9 @@ function ClosedPanel({
     <Panel aria-label="Result" className="flex flex-col gap-3 p-5">
       <p className="m-0 font-semibold">Trading closed at {formatUtcClock(ladder.settleTime)}</p>
       <p className="m-0 text-muted-foreground text-sm leading-relaxed">
-        Settlement averages the five 1-minute closes before the close, checks them against a second
-        source, then resolves every rung on-chain. It usually takes about a minute.
+        {ladder.kind === "launch"
+          ? "Settlement averages the deepest trusted pool's last 30 one-minute closes, multiplies by total supply, then resolves every rung on-chain."
+          : "Settlement averages the five 1-minute closes before the close, checks them against a second source, then resolves every rung on-chain. It usually takes about a minute."}
       </p>
     </Panel>
   );
@@ -199,13 +203,15 @@ export function LadderLive({
     }
   }
 
+  const fmt = strikeFormat(ladder.kind);
+  const subject = ladderSubject(ladder);
   return (
-    <>
+    <StrikeFormatProvider kind={ladder.kind}>
       <section className="flex flex-col gap-3">
         <StatList>
           {spot !== null ? (
             <Stat label={`${ladder.assetSymbol} now`}>
-              <Num value={spot}>{formatStrike(spot)}</Num>
+              <Num value={spot}>{fmt.strike(spot)}</Num>
             </Stat>
           ) : null}
           <Stat label={tradable ? "Trading closes in" : "Closed at"}>
@@ -215,11 +221,7 @@ export function LadderLive({
           </Stat>
           {likely ? (
             <Stat label="Most likely range">
-              {likely.lower === null
-                ? `< ${formatStrike(likely.upper)}`
-                : likely.upper === null
-                  ? `> ${formatStrike(likely.lower)}`
-                  : `${formatStrike(likely.lower)}–${formatStrike(likely.upper).replace("$", "")}`}
+              {fmt.range(likely.lower, likely.upper)}
               <span className="text-muted-foreground">, {formatChance(likely.probability)}</span>
             </Stat>
           ) : null}
@@ -242,7 +244,7 @@ export function LadderLive({
 
       <div className="flex flex-wrap items-start gap-6">
         <RungTable
-          asset={ladder.assetSymbol}
+          asset={subject}
           rungs={ladder.rungs}
           live={live?.rungs ?? []}
           selection={selection}
@@ -267,7 +269,7 @@ export function LadderLive({
           {tradable && mode === "range" && activeRange ? (
             <RangePanel
               ladderId={ladder.id}
-              asset={ladder.assetSymbol}
+              asset={subject}
               rungs={ladder.rungs}
               prices={yesPrices}
               lowerIndex={activeRange.lower}
@@ -277,7 +279,7 @@ export function LadderLive({
           ) : tradable && selectedRung && selectedPrice !== null && selection ? (
             <TradePanel
               ladderId={ladder.id}
-              asset={ladder.assetSymbol}
+              asset={subject}
               rung={selectedRung}
               yesPrice={selectedPrice}
               side={selection.side}
@@ -298,7 +300,7 @@ export function LadderLive({
         <Panel aria-labelledby="dist-h" className="flex flex-col gap-4 p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="dist-h" className="m-0 font-semibold text-base">
-              Where the market expects {ladder.assetSymbol} to settle
+              Where the market expects {subject} to settle
             </h2>
             <p className="m-0 text-muted-foreground text-xs">
               Chance of each range, from neighbouring rung prices
@@ -307,6 +309,7 @@ export function LadderLive({
           <Distribution
             ranges={distribution.ranges}
             spot={spot}
+            fmt={fmt}
             onPick={pickRange}
             picked={
               mode === "range" && activeRange
@@ -329,6 +332,6 @@ export function LadderLive({
           above are still tradable.
         </Notice>
       ) : null}
-    </>
+    </StrikeFormatProvider>
   );
 }

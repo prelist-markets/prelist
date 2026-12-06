@@ -1,11 +1,10 @@
 import type { PriceRange } from "@prelist/core";
-import { formatChance, formatStrike } from "@/lib/format";
+import { formatChance } from "@/lib/format";
+import { type StrikeFormat, strikeFormat } from "@/lib/ladder";
 import { cn } from "@/lib/utils";
 
-export function rangeLabel(range: PriceRange): string {
-  if (range.lower === null) return `< ${formatStrike(range.upper)}`;
-  if (range.upper === null) return `> ${formatStrike(range.lower)}`;
-  return `${formatStrike(range.lower)}–${formatStrike(range.upper).replace("$", "")}`;
+export function rangeLabel(range: PriceRange, fmt: StrikeFormat = strikeFormat("price")): string {
+  return fmt.range(range.lower, range.upper);
 }
 
 export function rangeContains(range: PriceRange, value: number): boolean {
@@ -20,6 +19,7 @@ export function Distribution({
   spot,
   onPick,
   picked = null,
+  fmt = strikeFormat("price"),
 }: {
   ranges: PriceRange[];
   spot: number | null;
@@ -27,6 +27,8 @@ export function Distribution({
   onPick?: (range: PriceRange) => void;
   /** The range currently being bet on, outlined. */
   picked?: { lower: number | null; upper: number | null } | null;
+  /** FDV labels on a launch ladder. */
+  fmt?: StrikeFormat;
 }) {
   const peak = Math.max(...ranges.map((r) => r.probability), 0.0001);
   const columns = { gridTemplateColumns: `repeat(${ranges.length}, minmax(0, 1fr))` };
@@ -62,17 +64,20 @@ export function Distribution({
             );
             return onPick && bounded ? (
               <button
-                key={rangeLabel(range)}
+                key={rangeLabel(range, fmt)}
                 type="button"
                 onClick={() => onPick(range)}
-                aria-label={`Bet on ${rangeLabel(range)}, ${formatChance(range.probability)}`}
+                aria-label={`Bet on ${rangeLabel(range, fmt)}, ${formatChance(range.probability)}`}
                 aria-pressed={isPicked}
                 className="group flex h-full cursor-pointer flex-col justify-end gap-1.5"
               >
                 {bar}
               </button>
             ) : (
-              <div key={rangeLabel(range)} className="flex h-full flex-col justify-end gap-1.5">
+              <div
+                key={rangeLabel(range, fmt)}
+                className="flex h-full flex-col justify-end gap-1.5"
+              >
                 {bar}
               </div>
             );
@@ -80,8 +85,11 @@ export function Distribution({
         </div>
         <figcaption className="grid gap-2 border-line-strong border-t pt-2" style={columns}>
           {ranges.map((range) => (
-            <span key={rangeLabel(range)} className="num text-center text-muted-foreground text-xs">
-              {rangeLabel(range)}
+            <span
+              key={rangeLabel(range, fmt)}
+              className="num text-center text-muted-foreground text-xs"
+            >
+              {rangeLabel(range, fmt)}
             </span>
           ))}
         </figcaption>

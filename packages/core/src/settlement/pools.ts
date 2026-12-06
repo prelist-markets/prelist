@@ -32,6 +32,13 @@ export function counterToken(pool: PoolCandidate, token: string): string | null 
   return null;
 }
 
+/** The least liquidity a reference or backup pool needs before it can settle alone (market rules 4.3). */
+export function minPoolLiquidityUsd(kind: LadderKind): number {
+  return kind === "launch"
+    ? RULES.launchLadder.minPoolLiquidityUsd
+    : RULES.settlement.minPoolLiquidityUsd;
+}
+
 /** The deepest trusted pool: the reference pool (market rules 3.1, 3.2). */
 export function referencePool<P extends PoolCandidate>(
   pools: readonly P[],
@@ -57,7 +64,7 @@ export function backupPool<P extends PoolCandidate>(
         p.address !== referenceAddress &&
         isTrustedPool(p, token, kind) &&
         p.liquidityUsd !== null &&
-        p.liquidityUsd >= RULES.settlement.minPoolLiquidityUsd,
+        p.liquidityUsd >= minPoolLiquidityUsd(kind),
     ),
   );
 }

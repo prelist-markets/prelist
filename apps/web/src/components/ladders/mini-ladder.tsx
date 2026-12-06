@@ -1,5 +1,6 @@
 import { ProbabilityBar } from "@/components/ui/outcome";
 import { formatChance, formatStrike } from "@/lib/format";
+import { strikeFormat } from "@/lib/ladder";
 import { cn } from "@/lib/utils";
 import type { ListRung } from "@/server/home";
 
@@ -11,12 +12,15 @@ export function MiniLadder({
   rungs,
   spot,
   asset,
+  kind = "price",
 }: {
   /** Ascending by strike. */
   rungs: ListRung[];
   spot: number | null;
   asset: string;
+  kind?: "price" | "launch";
 }) {
+  const fmt = strikeFormat(kind);
   const top = [...rungs].reverse();
   // Spot sits above every rung whose strike is below it.
   const spotAfter = spot === null ? -1 : top.findIndex((rung) => rung.strike < spot);
@@ -29,7 +33,7 @@ export function MiniLadder({
         <li key={rung.strike} className="flex flex-col">
           {i === spotAfter ? <SpotLine asset={asset} spot={spot as number} /> : null}
           <div className="grid grid-cols-[64px_minmax(0,1fr)_40px] items-center gap-3 py-1.5 text-sm">
-            <span className="num text-muted-foreground">{formatStrike(rung.strike)}</span>
+            <span className="num text-muted-foreground">{fmt.strike(rung.strike)}</span>
             {rung.yesPrice === null ? (
               <span className="h-2 rounded bg-track" />
             ) : (

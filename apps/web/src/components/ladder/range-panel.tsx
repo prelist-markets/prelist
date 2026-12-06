@@ -12,7 +12,7 @@ import { Row } from "@/components/ui/stat";
 import { useTrader } from "@/components/wallet/trader";
 import { useWalletUi } from "@/components/wallet/wallet-provider";
 import { ApiFailure, postJson } from "@/lib/api";
-import { formatChance, formatShares, formatStrike, formatUsd } from "@/lib/format";
+import { formatChance, formatShares, formatUsd } from "@/lib/format";
 import {
   fromRaw,
   type RangeQuote,
@@ -24,6 +24,7 @@ import {
 } from "@/lib/ladder";
 import { explorerTx, shortAddress } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { useStrikeFormat } from "./strike-format";
 
 const PRESETS = ["10", "25", "100"] as const;
 const QUOTE_REFRESH_MS = 10_000;
@@ -79,6 +80,7 @@ export function RangePanel({
   upperIndex: number;
   onChange: (lowerIndex: number, upperIndex: number) => void;
 }) {
+  const fmt = useStrikeFormat();
   const trader = useTrader();
   const wallet = useWalletUi();
   const queryClient = useQueryClient();
@@ -140,8 +142,8 @@ export function RangePanel({
   });
 
   if (!lower || !upper) return null;
-  const range = `${formatStrike(lower.strike)}–${formatStrike(upper.strike).replace("$", "")}`;
-  const between = `${formatStrike(lower.strike)} and ${formatStrike(upper.strike)}`;
+  const range = fmt.range(lower.strike, upper.strike);
+  const between = `${fmt.strike(lower.strike)} and ${fmt.strike(upper.strike)}`;
 
   if (fill) {
     return (
@@ -205,7 +207,7 @@ export function RangePanel({
       >
         {options.map((rung) => (
           <option key={rung.index} value={rung.index}>
-            {formatStrike(rung.strike)}
+            {fmt.strike(rung.strike)}
           </option>
         ))}
       </select>
@@ -296,10 +298,10 @@ export function RangePanel({
       {q && paid !== null && lowerShares !== null && upperShares !== null ? (
         <>
           <dl className="m-0 flex flex-col gap-2.5 text-sm" aria-busy={quote.isFetching}>
-            <Row label={`YES above ${formatStrike(lower.strike)}`}>
+            <Row label={`YES above ${fmt.strike(lower.strike)}`}>
               {formatShares(lowerShares)} for {formatUsd(fromRaw(q.lowerAmount))}
             </Row>
-            <Row label={`NO at or below ${formatStrike(upper.strike)}`}>
+            <Row label={`NO at or below ${fmt.strike(upper.strike)}`}>
               {formatShares(upperShares)} for {formatUsd(fromRaw(q.upperAmount))}
             </Row>
             <Row label="Fee, 2%">{formatUsd(q.feeUsdc)}</Row>
@@ -312,11 +314,11 @@ export function RangePanel({
               strong
             />
             <Payout
-              label={`At or below ${formatStrike(lower.strike)}`}
+              label={`At or below ${fmt.strike(lower.strike)}`}
               value={upperShares}
               paid={paid}
             />
-            <Payout label={`Above ${formatStrike(upper.strike)}`} value={lowerShares} paid={paid} />
+            <Payout label={`Above ${fmt.strike(upper.strike)}`} value={lowerShares} paid={paid} />
           </dl>
         </>
       ) : valid && !quoteError ? (

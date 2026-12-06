@@ -25,7 +25,13 @@ export type {
 export { decideSettlement } from "./settlement/decide";
 export { fullyDilutedValue, wholeTokenSupply } from "./settlement/fdv";
 export type { PoolCandidate } from "./settlement/pools";
-export { backupPool, counterToken, isTrustedPool, referencePool } from "./settlement/pools";
+export {
+  backupPool,
+  counterToken,
+  isTrustedPool,
+  minPoolLiquidityUsd,
+  referencePool,
+} from "./settlement/pools";
 export type { Outcome } from "./settlement/resolve";
 export { pendingAllNo, pendingResolutions, resolveRung } from "./settlement/resolve";
 export { launchSettlement, nextDailySettlement, nextWeeklySettlement } from "./settlement/schedule";

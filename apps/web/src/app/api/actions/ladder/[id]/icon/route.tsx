@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
-import { formatChance, formatStrike } from "@/lib/format";
-import { ladderQuestion } from "@/lib/ladder";
+import { formatChance } from "@/lib/format";
+import { ladderQuestion, ladderSubject, strikeFormat } from "@/lib/ladder";
 import { formatUtc } from "@/lib/time";
 import { getLadderView, getLiveState } from "@/server/ladders";
 
@@ -71,14 +71,16 @@ export async function GET(_request: Request, { params }: Context) {
         }}
       >
         <div style={{ display: "flex", fontSize: 15, color: MUTED, paddingBottom: 6 }}>
-          Chance {ladder.assetSymbol} settles above each price
+          Chance {ladderSubject(ladder)} settles above each strike
         </div>
         {rungs.map((rung) => (
           <div
             key={rung.strike}
             style={{ display: "flex", alignItems: "center", gap: 16, padding: "7px 0" }}
           >
-            <div style={{ width: 92, color: MUTED }}>{formatStrike(rung.strike)}</div>
+            <div style={{ width: 92, color: MUTED }}>
+              {strikeFormat(ladder.kind).strike(rung.strike)}
+            </div>
             <div
               style={{
                 display: "flex",

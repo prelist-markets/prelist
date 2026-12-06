@@ -8,8 +8,8 @@ import type {
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { PublicKey } from "@solana/web3.js";
 import { z } from "zod";
-import { formatChance, formatOdds, formatShares, formatStrike, formatUsd } from "@/lib/format";
-import { fromRaw, isTradable, ladderQuestion } from "@/lib/ladder";
+import { formatChance, formatOdds, formatShares, formatUsd } from "@/lib/format";
+import { fromRaw, isTradable, ladderQuestion, ladderSubject, strikeFormat } from "@/lib/ladder";
 import { formatCountdown } from "@/lib/time";
 import { getChain } from "./clients";
 import { recordFillsFor } from "./fills";
@@ -65,6 +65,8 @@ export async function ladderAction(id: string, origin: string): Promise<ActionGe
       disabled: true,
     };
   }
+  const fmt = strikeFormat(ladder.kind);
+  const subject = ladderSubject(ladder);
   const live = await getLiveState(ladder).catch(() => null);
   const priced = ladder.rungs.flatMap((rung, i) => {
     const price = live?.rungs[i]?.yesPrice ?? null;
@@ -72,7 +74,7 @@ export async function ladderAction(id: string, origin: string): Promise<ActionGe
   });
   // Highest strike first, as on the ladder page.
   const options = [...priced].reverse().map(({ rung, price }, i, all) => ({
-    label: `Above ${formatStrike(rung.strike)} · YES ${formatOdds(price)}`,
+    label: `Above ${fmt.strike(rung.strike)} · YES ${formatOdds(price)}`,
     value: String(rung.index),
     // Open on the rung nearest a coin flip.
     selected:
@@ -85,13 +87,13 @@ export async function ladderAction(id: string, origin: string): Promise<ActionGe
   const closes = formatCountdown(Date.parse(ladder.settleTime) - now);
   const odds = [...priced]
     .reverse()
-    .map(({ rung, price }) => `${formatStrike(rung.strike)} ${formatChance(price)}`)
+    .map(({ rung, price }) => `${fmt.strike(rung.strike)} ${formatChance(price)}`)
     .join(" · ");
   return {
     type: "action",
     icon,
     title,
-    description: `Chance ${ladder.assetSymbol} settles above each price: ${odds}. Closes in ${closes}. Solana devnet with free test USDC; fees are covered.`,
+    description: `Chance ${subject} settles above each strike: ${odds}. Closes in ${closes}. Solana devnet with free test USDC; fees are covered.`,
     label: "Trade",
     links: {
       actions: [
@@ -108,11 +110,11 @@ export async function ladderAction(id: string, origin: string): Promise<ActionGe
               required: true,
               options: [
                 {
-                  label: `YES: ${ladder.assetSymbol} settles above it`,
+                  label: `YES: ${subject} settles above it`,
                   value: "yes",
                   selected: true,
                 },
-                { label: `NO: ${ladder.assetSymbol} settles at or below it`, value: "no" },
+                { label: `NO: ${subject} settles at or below it`, value: "no" },
               ],
             },
             {
@@ -184,11 +186,13 @@ export async function buyFromBlink(
   const request = { ladderId: id, rungIndex: rung, side, action: "buy" as const, amount };
   const quote = await quoteTrade({ ...request, trader: account });
   const built = await buildTrade({ ...request, trader: account, minOutput: quote.minOutput });
+  const fmt = strikeFormat(ladder.kind);
+  const subject = ladderSubject(ladder);
   const shares = formatShares(fromRaw(quote.output));
   const condition =
     side === "yes"
-      ? `${ladder.assetSymbol} above ${formatStrike(strike)}`
-      : `${ladder.assetSymbol} at or below ${formatStrike(strike)}`;
+      ? `${subject} above ${fmt.strike(strike)}`
+      : `${subject} at or below ${fmt.strike(strike)}`;
   return {
     type: "transaction",
     transaction: built.transaction,

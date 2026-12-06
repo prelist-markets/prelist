@@ -1,0 +1,61 @@
+{
+  "symbol": "GARDEN",
+  "mint": "Grdn7iUTpmKmhaGRtvDf4sJzccE3Xg54R5HMFpbnmeta",
+  "launchTime": "2026-12-11T19:00:00Z",
+  "launchSource": "https://metadao.fi/companies/gardenly",
+  "median": 551627,
+  "spread": 0.6247,
+  "basis": {
+    "saleFdvUsd": 500000,
+    "spreadSource": "MetaDAO sale-price model (market rules 7): day-one ÷ sale price over 11 MetaDAO sales, Mar–Nov 2026, from CoinGecko on-chain minute candles",
+    "comps": 11,
+    "compRatios": [
+      {
+        "name": "Rip Cars",
+        "ratio": 1.9074
+      },
+      {
+        "name": "Credible",
+        "ratio": 1.5813
+      },
+      {
+        "name": "Laso Finance",
+        "ratio": 1.8687
+      },
+      {
+        "name": "ORDR",
+        "ratio": 0.7571
+      },
+      {
+        "name": "Kimia",
+        "ratio": 0.3007
+      },
+      {
+        "name": "Gesim",
+        "ratio": 1.327
+      },
+      {
+        "name": "Mori Finance",
+        "ratio": 3.116
+      },
+      {
+        "name": "1609SAT",
+        "ratio": 0.8914
+      },
+      {
+        "name": "The Syndicate",
+        "ratio": 0.7905
+      },
+      {
+        "name": "Hivebits",
+        "ratio": 0.8705
+      },
+      {
+        "name": "Basket",
+        "ratio": 0.9056
+      }
+    ]
+  },
+  "budgetUsdc": 120,
+  "title": "GARDEN launch"
+}

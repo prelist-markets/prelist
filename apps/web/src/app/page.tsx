@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/notice";
 import { Num } from "@/components/ui/num";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { formatChance, formatPercent, formatSettlementValue, formatUsd } from "@/lib/format";
+import { ladderSubject, strikeFormat } from "@/lib/ladder";
 import { formatUtc, formatUtcClock } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import {
@@ -138,9 +139,9 @@ function FeaturedLadder({ item, serverNow }: { item: LadderListItem; serverNow: 
       </PanelHeader>
       <div className="flex flex-col gap-3 px-5 py-4">
         <p className="m-0 text-muted-foreground text-xs">
-          Chance {item.assetSymbol} settles above each price
+          Chance {ladderSubject(item)} settles above each strike
         </p>
-        <MiniLadder rungs={item.rungs} spot={item.spot} asset={item.assetSymbol} />
+        <MiniLadder rungs={item.rungs} spot={item.spot} asset={item.assetSymbol} kind={item.kind} />
       </div>
       <Link
         href={`/l/${item.id}`}
@@ -149,8 +150,11 @@ function FeaturedLadder({ item, serverNow }: { item: LadderListItem; serverNow: 
         <span className="text-muted-foreground">
           {item.likely ? (
             <>
-              Most likely <span className="num text-foreground">{rangeLabel(item.likely)}</span>,{" "}
-              <span className="num text-foreground">{formatChance(item.likely.probability)}</span>
+              Most likely{" "}
+              <span className="num text-foreground">
+                {rangeLabel(item.likely, strikeFormat(item.kind))}
+              </span>
+              , <span className="num text-foreground">{formatChance(item.likely.probability)}</span>
             </>
           ) : item.outOfOrder ? (
             "Odds out of order: no range forecast"

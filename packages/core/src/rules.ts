@@ -3,7 +3,7 @@
  * was created under; changing any value here requires a new version.
  */
 export const RULES = {
-  version: 2,
+  version: 3,
 
   /** Seconds in a 365-day year, used to express horizons in years. */
   secondsPerYear: 31_536_000,
@@ -19,6 +19,8 @@ export const RULES = {
   launchLadder: {
     quantiles: [0.1, 0.25, 0.45, 0.65, 0.8, 0.92],
     twapWindowSeconds: 30 * 60,
+    /** Launch pools start small; a price ladder's floor would exclude most long-tail launches. */
+    minPoolLiquidityUsd: 10_000,
   },
 
   /**
@@ -35,6 +37,7 @@ export const RULES = {
     weeklyDayUtc: 5,
     lookbackSeconds: 60 * 60,
     minCoverage: 0.5,
+    /** Price ladders; launch ladders use launchLadder.minPoolLiquidityUsd. */
     minPoolLiquidityUsd: 50_000,
     retryIntervalSeconds: 5 * 60,
     retryWindowSeconds: 60 * 60,
