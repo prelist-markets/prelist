@@ -28,8 +28,6 @@ The same engine runs **launch ladders** (a token's FDV one day after launch) and
 
 ## Try it in two minutes
 
-![The landing page, led by the live GARDEN launch ladder](docs/images/landing.png)
-
 1. Open [prelist-markets.vercel.app](https://prelist-markets.vercel.app) and open the ladder on the landing page, or pick one under **Ladders**: the GARDEN launch, today's SOL close or Friday's.
 2. **Connect wallet → Start with a burner wallet.** The burner gets 1,000 test USDC, and Prelist pays its network fees, so it needs no SOL. Phantom, Solflare and Backpack on devnet work too.
 3. Pick a rung and buy YES or NO. The quote is simulated on-chain against the live pool; the trade cancels if the fill would be more than 1% worse. Or switch to **Range** (or click a bar of the distribution) to bet that the price lands between two strikes.
