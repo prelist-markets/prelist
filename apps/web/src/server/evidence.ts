@@ -104,3 +104,33 @@ export function windowMinutes(method: string): number | null {
   const match = /^twap-(\d+)m/.exec(method);
   return match ? Number(match[1]) : null;
 }
+
+/** One minute of the settlement window: each source's close, or null when it didn't trade. */
+export interface WindowMinute {
+  time: number;
+  reference: number | null;
+  backup: number | null;
+  pyth: number | null;
+}
+
+/** The window's minutes in order, with each source's close for that minute. */
+export function windowRows(record: EvidenceRecord, minutes: number): WindowMinute[] {
+  const end = Date.parse(record.settleTime) / 1_000;
+  const start = end - minutes * 60;
+  const reference = new Map(record.inputs.candles.map((c) => [c.time, c.close]));
+  const backup = new Map(record.inputs.backupCandles.map((c) => [c.time, c.close]));
+  // A Pyth sample is taken at the end of its grid minute.
+  const pyth = new Map(
+    record.inputs.pythSamples.map((s) => [Date.parse(s.sampleTime) / 1_000 - 60, s.priceUsd]),
+  );
+  const rows: WindowMinute[] = [];
+  for (let time = start; time < end; time += 60) {
+    rows.push({
+      time,
+      reference: reference.get(time) ?? null,
+      backup: backup.get(time) ?? null,
+      pyth: pyth.get(time) ?? null,
+    });
+  }
+  return rows;
+}

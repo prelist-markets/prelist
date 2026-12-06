@@ -28,7 +28,7 @@ The same engine runs **launch ladders** (a token's FDV one day after launch) and
 
 ## Try it in two minutes
 
-1. Open a ladder under **Trading now** on the [home page](https://prelist-markets.vercel.app).
+1. Open [prelist-markets.vercel.app](https://prelist-markets.vercel.app) and choose **Trade the live ladder**, or pick one under **Ladders**.
 2. **Connect wallet → Start with a burner wallet.** The burner gets 1,000 test USDC, and Prelist pays its network fees, so it needs no SOL. Phantom, Solflare and Backpack on devnet work too.
 3. Pick a rung and buy YES or NO. The quote is simulated on-chain against the live pool; the trade cancels if the fill would be more than 1% worse.
 4. Switch to **Sell** to sell shares back to the pool before the close.

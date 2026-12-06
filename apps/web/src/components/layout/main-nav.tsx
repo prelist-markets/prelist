@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
-  { href: "/", label: "Ladders" },
+  { href: "/ladders", label: "Ladders" },
   { href: "/portfolio", label: "Portfolio" },
   { href: "/evidence", label: "Evidence" },
   { href: "/replay", label: "Replays" },
@@ -13,7 +13,7 @@ const LINKS = [
 ] as const;
 
 function isActive(pathname: string, href: string) {
-  if (href === "/") return pathname === "/" || pathname.startsWith("/l/");
+  if (href === "/ladders") return pathname === "/ladders" || pathname.startsWith("/l/");
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

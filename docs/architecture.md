@@ -121,7 +121,8 @@ Next.js App Router with React Server Components for public pages, and TanStack Q
 
 | Route | Purpose |
 |---|---|
-| `/` | live and upcoming ladders |
+| `/` | landing page: what a ladder is, a live ladder, how settlement works |
+| `/ladders` | live ladders and recently settled ones |
 | `/l/[id]` | rungs, odds, implied distribution, trading, rules, evidence |
 | `/portfolio` | positions and claims |
 | `/replay` | settlement engine run on a past launch |

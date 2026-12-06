@@ -34,7 +34,7 @@ async function Ladder({ params }: { params: PageProps<"/l/[id]">["params"] }) {
     <>
       <section className="flex flex-col gap-4">
         <nav aria-label="Breadcrumb" className="flex gap-2 text-muted-foreground text-sm">
-          <Link href="/" className="text-inherit">
+          <Link href="/ladders" className="text-inherit">
             Ladders
           </Link>
           <span aria-hidden>/</span>

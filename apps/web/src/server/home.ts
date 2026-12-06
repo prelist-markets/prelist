@@ -1,13 +1,20 @@
 import "server-only";
-import { marginalYesPrice } from "@prelist/chain";
 import { impliedDistribution, type PriceRange } from "@prelist/core";
 import { listLadders } from "@prelist/db";
-import type { LadderStatus, LadderView } from "@/lib/ladder";
+import type { LadderStatus, LadderView, Outcome } from "@/lib/ladder";
 import { memo } from "./cache";
 import { getDb } from "./clients";
-import { getLadderView, getMarkets } from "./ladders";
+import { getEvidenceView, windowMinutes, windowRows } from "./evidence";
+import { getLadderView, getLiveState } from "./ladders";
 
 const SETTLED_SHOWN = 8;
+
+export interface ListRung {
+  strike: number;
+  /** Live YES price; null once trading has closed. */
+  yesPrice: number | null;
+  outcome: Outcome | null;
+}
 
 export interface LadderListItem {
   id: string;
@@ -15,52 +22,81 @@ export interface LadderListItem {
   assetSymbol: string;
   settleTime: string;
   status: LadderStatus;
-  rungCount: number;
+  /** Ascending by strike. */
+  rungs: ListRung[];
   lowestStrike: number;
   highestStrike: number;
   liquidityUsdc: number;
-  /** The likeliest price range from live odds; null when closed or the odds are out of order. */
+  /** Live chance of each price range (market rules 6.1); null when closed or out of order. */
+  distribution: PriceRange[] | null;
+  /** Live odds exist but a higher strike trades above a lower one, so no distribution. */
+  outOfOrder: boolean;
+  /** The likeliest range, when the odds are in order. */
   likely: PriceRange | null;
+  spot: number | null;
   settlementValue: number | null;
 }
 
-async function likelyRange(ladder: LadderView): Promise<PriceRange | null> {
-  const now = Date.now() / 1_000;
-  const markets = await getMarkets(ladder).catch(() => []);
-  const quotes = ladder.rungs.map((rung, i) => {
-    const market = markets[i];
-    return market && !market.resolved && now < market.endTs
-      ? { strike: rung.strike, yesPrice: marginalYesPrice(market) }
-      : null;
-  });
-  if (quotes.length === 0 || quotes.some((quote) => quote === null)) return null;
-  const distribution = impliedDistribution(quotes as NonNullable<(typeof quotes)[number]>[]);
-  if (!distribution.ordered) return null;
-  return distribution.ranges.reduce((a, b) => (b.probability > a.probability ? b : a));
-}
-
-function toItem(ladder: LadderView, likely: PriceRange | null): LadderListItem {
+function toItem(
+  ladder: LadderView,
+  prices: (number | null)[],
+  spot: number | null,
+): LadderListItem {
   const strikes = ladder.rungs.map((rung) => rung.strike);
+  const rungs = ladder.rungs.map((rung, i) => ({
+    strike: rung.strike,
+    yesPrice: prices[i] ?? null,
+    outcome: rung.outcome,
+  }));
+  const quotes = rungs.flatMap((rung) =>
+    rung.yesPrice === null ? [] : [{ strike: rung.strike, yesPrice: rung.yesPrice }],
+  );
+  const implied =
+    quotes.length > 0 && quotes.length === rungs.length ? impliedDistribution(quotes) : null;
+  const distribution = implied?.ordered ? implied.ranges : null;
+  const likely = distribution
+    ? distribution.reduce((a, b) => (b.probability > a.probability ? b : a))
+    : null;
   return {
     id: ladder.id,
     kind: ladder.kind,
     assetSymbol: ladder.assetSymbol,
     settleTime: ladder.settleTime,
     status: ladder.status,
-    rungCount: ladder.rungs.length,
+    rungs,
     lowestStrike: Math.min(...strikes),
     highestStrike: Math.max(...strikes),
     liquidityUsdc: ladder.rungs.reduce((sum, rung) => sum + rung.liquidityUsdc, 0),
+    distribution,
+    outOfOrder: implied !== null && !implied.ordered,
     likely,
+    spot,
     settlementValue: ladder.settlementValue,
   };
+}
+
+async function liveItem(ladder: LadderView): Promise<LadderListItem> {
+  // A failed chain read still lists the ladder, just without odds.
+  const live = await getLiveState(ladder).catch(() => null);
+  return toItem(
+    ladder,
+    ladder.rungs.map((_, i) => live?.rungs[i]?.yesPrice ?? null),
+    live?.spot?.priceUsd ?? null,
+  );
+}
+
+export interface LadderList {
+  live: LadderListItem[];
+  settled: LadderListItem[];
+  /** All settled ladders, not just those shown. */
+  settledTotal: number;
 }
 
 /** Live ladders, soonest close first, and the latest settled ones, newest first. */
 export const getLadderList = memo(
   5_000,
   () => "home",
-  async (): Promise<{ live: LadderListItem[]; settled: LadderListItem[] }> => {
+  async (): Promise<LadderList> => {
     const db = getDb();
     const [live, settled] = await Promise.all([
       listLadders(db, ["open", "settling", "review"]),
@@ -80,8 +116,43 @@ export const getLadderList = memo(
       ),
     ]);
     return {
-      live: await Promise.all(liveViews.map(async (view) => toItem(view, await likelyRange(view)))),
-      settled: settledViews.map((view) => toItem(view, null)),
+      live: await Promise.all(liveViews.map(liveItem)),
+      settled: settledViews.map((view) => toItem(view, [], null)),
+      settledTotal: settled.length,
     };
   },
 );
+
+export interface SettlementSummary {
+  ladderId: string;
+  assetSymbol: string;
+  settleTime: string;
+  value: number;
+  windowMinutes: number | null;
+  /** Minutes in the window with a trade on the reference pool, e.g. 5 of 5. */
+  minutesWithTrades: number;
+  /** Gap to Pyth, percent; null when no Pyth cross-check ran. */
+  pythGapPct: number | null;
+  yesCount: number;
+  noCount: number;
+}
+
+/** The latest settlement, summarised from its published evidence. */
+export async function latestSettlement(list: LadderList): Promise<SettlementSummary | null> {
+  const ladder = list.settled[0];
+  if (!ladder || ladder.settlementValue === null) return null;
+  const evidence = await getEvidenceView(ladder.id).catch(() => null);
+  const minutes = windowMinutes(evidence?.record.value?.method ?? "");
+  const rows = evidence && minutes ? windowRows(evidence.record, minutes) : [];
+  return {
+    ladderId: ladder.id,
+    assetSymbol: ladder.assetSymbol,
+    settleTime: ladder.settleTime,
+    value: ladder.settlementValue,
+    windowMinutes: minutes,
+    minutesWithTrades: rows.filter((row) => row.reference !== null).length,
+    pythGapPct: evidence?.record.checks.crossCheckDiffPct ?? null,
+    yesCount: ladder.rungs.filter((rung) => rung.outcome === "YES").length,
+    noCount: ladder.rungs.filter((rung) => rung.outcome === "NO").length,
+  };
+}

@@ -19,7 +19,7 @@ import {
 } from "@/lib/format";
 import { explorerAddress, explorerTx, formatUtc, formatUtcClock, shortAddress } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { type EvidenceRecord, getEvidenceView, windowMinutes } from "@/server/evidence";
+import { getEvidenceView, windowMinutes, windowRows } from "@/server/evidence";
 import { getLadderView } from "@/server/ladders";
 
 export async function generateMetadata({ params }: PageProps<"/evidence/[id]">): Promise<Metadata> {
@@ -48,34 +48,7 @@ const SOURCE_NAMES: Record<string, string> = {
   "backup-twap": "Backup pool",
 };
 
-interface WindowMinute {
-  time: number;
-  reference: number | null;
-  backup: number | null;
-  pyth: number | null;
-}
-
 /** The minutes inside [T − window, T), with each source's value for that minute. */
-function windowRows(record: EvidenceRecord, minutes: number): WindowMinute[] {
-  const end = Date.parse(record.settleTime) / 1_000;
-  const start = end - minutes * 60;
-  const reference = new Map(record.inputs.candles.map((c) => [c.time, c.close]));
-  const backup = new Map(record.inputs.backupCandles.map((c) => [c.time, c.close]));
-  // A Pyth sample is taken at the end of its grid minute.
-  const pyth = new Map(
-    record.inputs.pythSamples.map((s) => [Date.parse(s.sampleTime) / 1_000 - 60, s.priceUsd]),
-  );
-  const rows: WindowMinute[] = [];
-  for (let time = start; time < end; time += 60) {
-    rows.push({
-      time,
-      reference: reference.get(time) ?? null,
-      backup: backup.get(time) ?? null,
-      pyth: pyth.get(time) ?? null,
-    });
-  }
-  return rows;
-}
 
 const QUOTE_SYMBOLS: Record<string, string> = {
   EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC",

@@ -119,7 +119,7 @@ export function PortfolioView({ serverNow }: { serverNow: number }) {
               ? "Everything you held has settled and been claimed. Past trades are listed below."
               : "Buy YES or NO on any rung of a ladder and it shows up here."}
           </p>
-          <Link href="/" className={buttonVariants({ variant: "secondary" })}>
+          <Link href="/ladders" className={buttonVariants({ variant: "secondary" })}>
             Browse ladders
           </Link>
         </Panel>
