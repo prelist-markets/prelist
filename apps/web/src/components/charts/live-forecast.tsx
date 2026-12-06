@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { type ForecastPoint, forecastBand } from "@/lib/forecast";
 import type { LiveResponse } from "@/lib/ladder";
@@ -55,9 +56,16 @@ function useForecastSeries(ladder: ForecastLadder, history: ForecastPoint[], tra
   return [...history, ...tail.filter((p) => p.t > lastStored)];
 }
 
+type Range = "1h" | "6h" | "all";
+const RANGE_MS: Record<Range, number> = {
+  "1h": 3_600_000,
+  "6h": 21_600_000,
+  all: Number.POSITIVE_INFINITY,
+};
+
 /**
- * The forecast chart with its headline: the market's median now, how far it has moved since the
- * first reading, and the middle 50%.
+ * The forecast chart with its headline: the market's median now, how far it has moved over the
+ * shown range, and the middle 50%.
  */
 export function LiveForecast({
   ladder,
@@ -75,41 +83,79 @@ export function LiveForecast({
   compact?: boolean;
   className?: string;
 }) {
-  const points = useForecastSeries(ladder, history, tradable);
+  const all = useForecastSeries(ladder, history, tradable);
+  const [range, setRange] = useState<Range>("all");
+  const end = all.at(-1)?.t ?? 0;
+  const span = end - (all[0]?.t ?? end);
+  const points = range === "all" ? all : all.filter((p) => p.t >= end - RANGE_MS[range]);
   const fmt = strikeFormat(ladder.kind);
   const first = points[0];
   const last = points.at(-1);
   const change = first && last && points.length > 1 ? last.mid / first.mid - 1 : null;
   const strikes = ladder.rungs.map((r) => r.strike);
+  // Offer shorter views only when there's more history than they show.
+  const ranges = (["1h", "6h", "all"] as const).filter((r) => r === "all" || span > RANGE_MS[r]);
 
   return (
     <div className={cn("flex flex-col gap-3", className)}>
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
-        <div className="flex flex-col gap-0.5">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+        <div className="flex flex-col gap-1">
           <span className="text-muted-foreground text-xs">
             {ladder.kind === "launch" ? "Market's FDV forecast" : "Market's forecast"}
           </span>
-          <span className="flex items-baseline gap-2">
+          <span className="flex items-baseline gap-2.5">
             <span
               className={cn(
                 "num font-medium tracking-[-0.02em]",
-                compact ? "text-[24px]" : "text-[30px]",
+                compact ? "text-[24px]" : "text-[32px] leading-none",
               )}
             >
               {last ? fmt.strike(last.mid) : "—"}
             </span>
             {change !== null && Math.abs(change) >= 0.0005 ? (
-              <span className={cn("num text-xs", change > 0 ? "text-yes" : "text-no")}>
-                {change > 0 ? "▲" : "▼"} {Math.abs(change * 100).toFixed(1)}%
+              <span
+                className={cn(
+                  "num flex items-center gap-0.5 text-xs",
+                  change > 0 ? "text-yes" : "text-no",
+                )}
+              >
+                {change > 0 ? (
+                  <ArrowUpRight aria-hidden className="size-3.5" />
+                ) : (
+                  <ArrowDownRight aria-hidden className="size-3.5" />
+                )}
+                {Math.abs(change * 100).toFixed(1)}%
+                <span className="sr-only">{change > 0 ? "up" : "down"} over this range</span>
               </span>
             ) : null}
           </span>
+          {last ? (
+            <span className="text-muted-foreground text-xs">
+              50% chance between{" "}
+              <span className="num text-foreground">{fmt.range(last.low, last.high)}</span>
+            </span>
+          ) : null}
         </div>
-        {last ? (
-          <span className="text-muted-foreground text-xs">
-            50% chance in{" "}
-            <span className="num text-foreground">{fmt.range(last.low, last.high)}</span>
-          </span>
+        {ranges.length > 1 ? (
+          <fieldset className="m-0 flex min-w-0 gap-0.5 rounded-md border border-line p-0.5">
+            <legend className="sr-only">Chart range</legend>
+            {ranges.map((r) => (
+              <button
+                key={r}
+                type="button"
+                aria-pressed={range === r}
+                onClick={() => setRange(r)}
+                className={cn(
+                  "num h-7 rounded px-2.5 text-[11px] uppercase transition-colors duration-150 ease-out",
+                  range === r
+                    ? "bg-raised text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {r}
+              </button>
+            ))}
+          </fieldset>
         ) : null}
       </div>
       {points.length > 0 ? (

@@ -5,7 +5,6 @@ import { type ReactNode, Suspense } from "react";
 import { LiveForecast } from "@/components/charts/live-forecast";
 import { Countdown } from "@/components/ladder/countdown";
 import { rangeLabel } from "@/components/ladder/distribution";
-import { MiniLadder } from "@/components/ladders/mini-ladder";
 import { OutcomeStrip } from "@/components/ladders/outcome-strip";
 import { type ExplainerRung, RungExplainer } from "@/components/landing/rung-explainer";
 import { PageShell } from "@/components/layout/page-shell";
@@ -15,7 +14,7 @@ import { Num } from "@/components/ui/num";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import type { ForecastPoint } from "@/lib/forecast";
 import { formatChance, formatPercent, formatSettlementValue, formatUsd } from "@/lib/format";
-import { ladderSubject, strikeFormat } from "@/lib/ladder";
+import { strikeFormat } from "@/lib/ladder";
 import { formatUtc, formatUtcClock } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { getForecastHistory } from "@/server/forecast";
@@ -39,7 +38,7 @@ const EXAMPLE_RUNGS: ExplainerRung[] = [
 
 export default function LandingPage() {
   return (
-    <PageShell className="gap-20 sm:gap-24">
+    <PageShell className="gap-24 sm:gap-32">
       <Suspense fallback={<LandingSkeleton />}>
         <Landing />
       </Suspense>
@@ -47,131 +46,181 @@ export default function LandingPage() {
   );
 }
 
+/**
+ * One question per screen: what Prelist is (hero, with a live launch ladder as proof), what the
+ * market thinks right now (the forecast chart), how to read a rung, how it settles, whether it
+ * has worked, and the questions people ask first.
+ */
 async function Landing() {
   await connection();
   const serverNow = Date.now();
   const list = await getLadderList().catch(() => null);
-  // The hero and explainer use a price ladder; an open launch ladder gets its own section.
-  const featured =
-    list?.live.find((item) => item.status === "open" && item.kind === "price") ?? null;
-  const launch =
-    list?.live.find((item) => item.status === "open" && item.kind === "launch") ?? null;
+  const open = (kind: LadderListItem["kind"]) =>
+    list?.live.find((item) => item.status === "open" && item.kind === kind) ?? null;
+  const launch = open("launch");
+  const price = open("price");
   const [latest, history] = await Promise.all([
     list ? latestSettlement(list) : null,
-    featured ? getForecastHistory(featured).catch(() => []) : [],
+    price ? getForecastHistory(price).catch(() => []) : [],
   ]);
+  // The hero leads with a launch, which is the promise in the headline; a price ladder stands
+  // in when no launch is trading.
+  const heroItem = launch ?? price;
   return (
     <>
-      <Hero list={list} featured={featured} history={history} serverNow={serverNow} />
-      {launch ? <LaunchSection item={launch} serverNow={serverNow} /> : null}
-      <HowToRead featured={featured} />
-      <Lifecycle featured={featured} latest={latest} />
+      <Hero item={heroItem} settled={list?.settled[0] ?? null} serverNow={serverNow} />
+      {price ? <ForecastSection item={price} history={history} serverNow={serverNow} /> : null}
+      <HowToRead featured={price} />
+      <Lifecycle featured={price} latest={latest} />
       {list && list.settled.length > 0 ? <TrackRecord list={list} /> : null}
       <Questions />
-      <Closing featured={featured} />
+      <Closing item={heroItem} />
     </>
   );
 }
 
-/** Hero copy rises in once, line by line; reduced motion shows it at once. */
-const RISE = "motion-safe:animate-[rise_600ms_cubic-bezier(0.2,0.7,0.2,1)_both]";
-
 function Hero({
-  list,
-  featured,
-  history,
+  item,
+  settled,
   serverNow,
 }: {
-  list: LadderList | null;
-  featured: LadderListItem | null;
-  history: ForecastPoint[];
+  item: LadderListItem | null;
+  settled: LadderListItem | null;
   serverNow: number;
 }) {
   return (
-    <section className="grid items-center gap-10 pt-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-16 lg:pt-10">
-      <div className="flex flex-col gap-6">
-        <p
-          className={cn("num m-0 text-muted-foreground text-xs uppercase tracking-[0.14em]", RISE)}
-        >
-          Ladder markets on Solana
-        </p>
-        <h1
-          className={cn(
-            "m-0 text-balance font-semibold text-[40px] leading-[1.05] tracking-[-0.035em] sm:text-[56px]",
-            RISE,
-          )}
-          style={{ animationDelay: "60ms" }}
-        >
+    // Fills the first screen on desktop so the next section starts on scroll.
+    <section className="grid items-center gap-12 pt-6 lg:min-h-[calc(100svh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-20 lg:pt-0">
+      <div className="flex flex-col gap-7">
+        <h1 className="m-0 text-balance font-semibold text-[44px] leading-[1.02] tracking-[-0.038em] sm:text-[64px]">
           Price any token before it lists.
         </h1>
-        <p
-          className={cn(
-            "m-0 max-w-[540px] text-[17px] text-muted-foreground leading-relaxed",
-            RISE,
-          )}
-          style={{ animationDelay: "120ms" }}
-        >
-          Above $500K? $750K? $1M? Buy <span className="text-yes">YES</span> or{" "}
-          <span className="text-no">NO</span> at each rung. Together they forecast where a token
-          lands, and on-chain data settles it.
+        <p className="m-0 max-w-[30rem] text-[18px] text-muted-foreground leading-relaxed">
+          Each ladder asks one question at several prices. Buy <span className="text-yes">YES</span>{" "}
+          or <span className="text-no">NO</span> on any rung: together the prices are a live
+          forecast, and on-chain data settles them.
         </p>
-        <div className={cn("flex flex-wrap gap-3", RISE)} style={{ animationDelay: "180ms" }}>
+        <div className="flex flex-wrap items-center gap-3">
           <Link
-            href={featured ? `/l/${featured.id}` : "/ladders"}
+            href={item ? `/l/${item.id}` : "/ladders"}
             className={cn(buttonVariants({ variant: "yes", size: "lg" }), "no-underline")}
           >
-            {featured ? "Trade the live ladder" : "See the ladders"}
+            {item?.kind === "launch"
+              ? `Trade the ${item.assetSymbol} launch`
+              : item
+                ? "Trade the live ladder"
+                : "See the ladders"}
             <ArrowRight aria-hidden />
           </Link>
           <Link
             href="#how"
-            className={cn(buttonVariants({ variant: "secondary", size: "lg" }), "no-underline")}
+            className={cn(buttonVariants({ variant: "ghost", size: "lg" }), "no-underline")}
           >
-            How a ladder works
+            How it works
           </Link>
         </div>
-        <p
-          className={cn("m-0 text-muted-foreground text-sm", RISE)}
-          style={{ animationDelay: "240ms" }}
-        >
-          Solana devnet. Free test USDC, fees covered.
+        <p className="m-0 text-muted-foreground text-sm">
+          Solana devnet · free test USDC · fees covered
         </p>
       </div>
-      {featured ? (
-        <FeaturedLadder item={featured} history={history} serverNow={serverNow} />
-      ) : list?.settled[0] ? (
-        <SettledCard item={list.settled[0]} />
+      {item ? (
+        <HeroLadder item={item} serverNow={serverNow} />
+      ) : settled ? (
+        <SettledCard item={settled} />
       ) : null}
     </section>
   );
 }
 
-function FeaturedLadder({
-  item,
-  history,
-  serverNow,
-}: {
-  item: LadderListItem;
-  history: ForecastPoint[];
-  serverNow: number;
-}) {
+/**
+ * The live ladder beside the headline. Its rungs fill in once on load, the page's one authored
+ * moment; reduced motion shows them filled.
+ */
+function HeroLadder({ item, serverNow }: { item: LadderListItem; serverNow: number }) {
+  const fmt = strikeFormat(item.kind);
+  const launch = item.launch;
+  const rungs = [...item.rungs].reverse();
+  const sale = launch?.saleFdvUsd ?? null;
   return (
-    <Panel className={cn("overflow-hidden", RISE)} style={{ animationDelay: "200ms" }}>
+    <Panel className="overflow-hidden shadow-[0_24px_60px_-28px_rgb(0_0_0/0.55)]">
       <PanelHeader className="items-center">
-        <span className="flex items-center gap-2 font-medium text-sm">
-          <span aria-hidden className="relative flex size-2">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-yes opacity-60 motion-reduce:hidden" />
-            <span className="relative inline-flex size-2 rounded-full bg-yes" />
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex items-center gap-2 font-medium text-sm">
+            <span aria-hidden className="relative flex size-2">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-yes opacity-60 motion-reduce:hidden" />
+              <span className="relative inline-flex size-2 rounded-full bg-yes" />
+            </span>
+            {item.kind === "launch"
+              ? `${item.assetSymbol} FDV a day after launch`
+              : `${item.assetSymbol} at ${formatUtcClock(item.settleTime)}`}
           </span>
-          {item.assetSymbol} at {formatUtcClock(item.settleTime)}
+          {launch ? (
+            <span className="pl-4 text-muted-foreground text-xs">
+              Launches {formatUtc(launch.launchTime).split(",")[0]} · not trading yet
+            </span>
+          ) : null}
         </span>
         <span className="text-muted-foreground text-xs">
           Closes in <Countdown to={item.settleTime} serverNow={serverNow} />
         </span>
       </PanelHeader>
-      <div className="px-5 pt-4 pb-3">
-        <LiveForecast ladder={item} history={history} tradable height={190} compact />
-      </div>
+      <ol
+        className="m-0 flex list-none flex-col gap-0.5 px-5 py-4"
+        aria-label="Chance of ending above each strike, highest strike first"
+      >
+        {rungs.map((rung, i) => {
+          const p = rung.yesPrice;
+          // The sale price marks its rung when it is one, else sits between the rungs around it.
+          const saleRung = sale !== null && rung.strike === sale;
+          const saleHere =
+            sale !== null &&
+            !rungs.some((r) => r.strike === sale) &&
+            rung.strike > sale &&
+            (rungs[i + 1]?.strike ?? 0) < sale;
+          return (
+            <li key={rung.strike} className="flex flex-col">
+              <div className="grid grid-cols-[96px_minmax(0,1fr)_44px] items-center gap-4 py-2 text-sm">
+                <span className="num flex items-center gap-1.5 text-muted-foreground">
+                  {fmt.strike(rung.strike)}
+                  {saleRung ? (
+                    <span className="rounded border border-line-strong px-1 text-[10px] leading-4">
+                      sale
+                    </span>
+                  ) : null}
+                </span>
+                <span className="relative h-2.5 overflow-hidden rounded-full bg-track">
+                  {p !== null ? (
+                    <span
+                      className={cn(
+                        "absolute inset-y-0 left-0 origin-left rounded-full bg-yes motion-safe:animate-[rung-fill_900ms_cubic-bezier(0.22,1,0.36,1)_both]",
+                        p < 0.5 && "opacity-60",
+                      )}
+                      style={{
+                        width: `${Math.max(2, p * 100)}%`,
+                        animationDelay: `${120 + i * 70}ms`,
+                      }}
+                    />
+                  ) : null}
+                </span>
+                <span className="num text-right">{formatChance(p)}</span>
+              </div>
+              {saleHere ? (
+                <span className="flex items-center gap-2 py-0.5 text-[11px] text-muted-foreground">
+                  <span
+                    aria-hidden
+                    className="h-0 flex-1 border-line-strong border-t border-dashed"
+                  />
+                  <span className="num">Sale price {fmt.strike(sale)}</span>
+                  <span
+                    aria-hidden
+                    className="h-0 flex-1 border-line-strong border-t border-dashed"
+                  />
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
       <Link
         href={`/l/${item.id}`}
         className="group flex items-center justify-between gap-3 border-line border-t px-5 py-3.5 text-sm no-underline hover:bg-raised"
@@ -185,14 +234,12 @@ function FeaturedLadder({
               </span>
               , <span className="num text-foreground">{formatChance(item.likely.probability)}</span>
             </>
-          ) : item.outOfOrder ? (
-            "A trade put two rungs out of order"
           ) : (
-            "Live odds load on the ladder"
+            "Chance of ending above each strike"
           )}
         </span>
         <span className="flex items-center gap-1 text-yes">
-          Open
+          Trade
           <ArrowRight
             aria-hidden
             className="size-4 transition-transform duration-150 ease-out group-hover:translate-x-0.5"
@@ -203,24 +250,21 @@ function FeaturedLadder({
   );
 }
 
-/** An open launch ladder: what "before it lists" looks like on a real launch. */
-function LaunchSection({ item, serverNow }: { item: LadderListItem; serverNow: number }) {
-  const fmt = strikeFormat("launch");
-  const launch = item.launch;
+/** What the market thinks right now, drawn over time: the reason a ladder is worth watching. */
+function ForecastSection({
+  item,
+  history,
+  serverNow,
+}: {
+  item: LadderListItem;
+  history: ForecastPoint[];
+  serverNow: number;
+}) {
   return (
-    <section className="grid items-center gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
-      <SectionHeading
-        eyebrow="Before it lists"
-        title={`${item.assetSymbol} doesn't trade yet. Its ladder does.`}
-      >
-        {launch?.saleFdvUsd ? (
-          <>
-            Its public sale values it at{" "}
-            <span className="num text-foreground">{fmt.strike(launch.saleFdvUsd)}</span>.{" "}
-          </>
-        ) : null}
-        Where will its FDV be a day after launch? Each rung is a yes/no market, settled from its
-        first pools.
+    <section className="flex flex-col gap-8">
+      <SectionHeading title="A forecast that moves with every trade">
+        The line is where traders think {item.assetSymbol} settles; the band holds half their
+        weight. Gridlines are the ladder's own strikes.
       </SectionHeading>
       <Panel className="overflow-hidden">
         <PanelHeader className="items-center">
@@ -229,46 +273,20 @@ function LaunchSection({ item, serverNow }: { item: LadderListItem; serverNow: n
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-yes opacity-60 motion-reduce:hidden" />
               <span className="relative inline-flex size-2 rounded-full bg-yes" />
             </span>
-            {item.assetSymbol} FDV
-            {launch ? (
-              <span className="text-muted-foreground">
-                · launches {formatUtc(launch.launchTime).split(",")[0]}
-              </span>
-            ) : null}
+            {item.assetSymbol} at {formatUtc(item.settleTime)}
           </span>
-          <span className="text-muted-foreground text-xs">
-            Closes in <Countdown to={item.settleTime} serverNow={serverNow} />
+          <span className="flex items-center gap-4 text-xs">
+            <span className="text-muted-foreground">
+              Closes in <Countdown to={item.settleTime} serverNow={serverNow} />
+            </span>
+            <Link href={`/l/${item.id}`} className="flex items-center gap-1 text-yes">
+              Open ladder <ArrowRight aria-hidden className="size-3.5" />
+            </Link>
           </span>
         </PanelHeader>
-        <div className="flex flex-col gap-3 px-5 py-4">
-          <p className="m-0 text-muted-foreground text-xs">
-            Chance {ladderSubject(item)} ends above each strike
-          </p>
-          <MiniLadder rungs={item.rungs} spot={null} asset={item.assetSymbol} kind="launch" />
+        <div className="px-4 py-5 sm:px-6">
+          <LiveForecast ladder={item} history={history} tradable height={300} />
         </div>
-        <Link
-          href={`/l/${item.id}`}
-          className="group flex items-center justify-between gap-3 border-line border-t px-5 py-3.5 text-sm no-underline hover:bg-raised"
-        >
-          <span className="text-muted-foreground">
-            {item.likely ? (
-              <>
-                Most likely{" "}
-                <span className="num text-foreground">{rangeLabel(item.likely, fmt)}</span>,{" "}
-                <span className="num text-foreground">{formatChance(item.likely.probability)}</span>
-              </>
-            ) : (
-              "Live odds load on the ladder"
-            )}
-          </span>
-          <span className="flex items-center gap-1 text-yes">
-            Trade the launch
-            <ArrowRight
-              aria-hidden
-              className="size-4 transition-transform duration-150 ease-out group-hover:translate-x-0.5"
-            />
-          </span>
-        </Link>
       </Panel>
     </section>
   );
@@ -290,22 +308,15 @@ function SettledCard({ item }: { item: LadderListItem }) {
   );
 }
 
-function SectionHeading({
-  eyebrow,
-  title,
-  children,
-}: {
-  eyebrow: string;
-  title: string;
-  children?: ReactNode;
-}) {
+function SectionHeading({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="flex max-w-[640px] flex-col gap-3">
-      <p className="num m-0 text-muted-foreground text-xs uppercase tracking-[0.14em]">{eyebrow}</p>
-      <h2 className="m-0 text-balance font-semibold text-[28px] leading-tight tracking-[-0.025em] sm:text-[34px]">
+      <h2 className="m-0 text-balance font-semibold text-[30px] leading-tight tracking-[-0.03em] sm:text-[38px]">
         {title}
       </h2>
-      {children ? <p className="m-0 text-muted-foreground leading-relaxed">{children}</p> : null}
+      {children ? (
+        <p className="m-0 text-[17px] text-muted-foreground leading-relaxed">{children}</p>
+      ) : null}
     </div>
   );
 }
@@ -318,9 +329,9 @@ function HowToRead({ featured }: { featured: LadderListItem | null }) {
       : EXAMPLE_RUNGS;
   return (
     <section id="how" className="flex scroll-mt-8 flex-col gap-8">
-      <SectionHeading eyebrow="How to read it" title="Every price is a probability">
+      <SectionHeading title="Every price is a probability">
         A winning share pays $1, so 62¢ means about a 62% chance.{" "}
-        {live ? "Live prices from today's ladder." : "An example ladder."}
+        {live ? "Try it on today's ladder." : "Try it on an example ladder."}
       </SectionHeading>
       <Panel className="px-5 py-6 sm:px-8 sm:py-8">
         <RungExplainer
@@ -343,7 +354,7 @@ function Lifecycle({
   const steps: { title: string; body: string; fact: ReactNode }[] = [
     {
       title: "A ladder opens",
-      body: "Strikes around today's price, each a yes/no market.",
+      body: "Strikes around the expected value, each its own yes/no market.",
       fact: featured ? (
         <>
           Today: <Num value={featured.rungs.length}>{String(featured.rungs.length)}</Num> rungs,{" "}
@@ -360,7 +371,7 @@ function Lifecycle({
     },
     {
       title: "The window closes",
-      body: "The last five one-minute pool prices are averaged and checked against Pyth.",
+      body: "The last minutes of pool prices are averaged and cross-checked.",
       fact: latest?.windowMinutes ? (
         <>
           Last one:{" "}
@@ -394,14 +405,11 @@ function Lifecycle({
   ];
   return (
     <section className="flex flex-col gap-10">
-      <SectionHeading
-        eyebrow="What happens"
-        title="From open to paid, with nobody deciding by hand"
-      >
+      <SectionHeading title="From open to paid, with nobody deciding by hand">
         Fixed rules, run by a keeper and enforced on Solana.
       </SectionHeading>
       <ol className="m-0 grid list-none gap-0 p-0 md:grid-cols-4">
-        {steps.map((step, i) => (
+        {steps.map((step) => (
           <li
             key={step.title}
             className="relative flex flex-col gap-3 border-line border-l py-2 pl-6 md:border-t md:border-l-0 md:pt-6 md:pr-6 md:pl-0"
@@ -410,7 +418,6 @@ function Lifecycle({
               aria-hidden
               className="-left-[5px] md:-top-[5px] absolute top-3 size-2.5 rounded-full border-2 border-background bg-yes md:left-0"
             />
-            <span className="num text-muted-foreground text-xs">0{i + 1}</span>
             <h3 className="m-0 font-semibold text-base">{step.title}</h3>
             <p className="m-0 text-muted-foreground text-sm leading-relaxed">{step.body}</p>
             <p className="m-0 mt-auto pt-1 text-foreground text-xs">{step.fact}</p>
@@ -426,7 +433,7 @@ function TrackRecord({ list }: { list: LadderList }) {
   const shown = list.settled.slice(0, 5);
   return (
     <section className="flex flex-col gap-8">
-      <SectionHeading eyebrow="Track record" title="Settled in public">
+      <SectionHeading title="Settled in public">
         <span className="text-yes">YES</span> below the settled price,{" "}
         <span className="text-no">NO</span> above. Every input is published.
       </SectionHeading>
@@ -483,7 +490,7 @@ function TrackRecord({ list }: { list: LadderList }) {
 const QUESTIONS: { q: string; a: ReactNode }[] = [
   {
     q: "What is a ladder?",
-    a: "One question asked at several prices. Each price is a rung: a yes/no market on whether the token settles above it.",
+    a: "One question asked at several prices. Each price is a rung: a yes/no market on whether the value ends above it.",
   },
   {
     q: "Is this real money?",
@@ -494,8 +501,8 @@ const QUESTIONS: { q: string; a: ReactNode }[] = [
     a: "No one by hand. Fixed rules settle from on-chain pool prices, and every input is published with the result. Anything unclear is held for review.",
   },
   {
-    q: "What does “before it lists” mean?",
-    a: "Launch ladders price a new token's value a day after launch, before it trades. The replays show how past launches would have settled.",
+    q: "How can a token be priced before it trades?",
+    a: "A launch ladder asks what the token's FDV will be a day after launch, and trades until then. The replays show how past launches would have settled.",
   },
   {
     q: "Can I sell before the close?",
@@ -506,7 +513,7 @@ const QUESTIONS: { q: string; a: ReactNode }[] = [
 function Questions() {
   return (
     <section className="grid gap-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16">
-      <SectionHeading eyebrow="New here" title="Questions people ask first">
+      <SectionHeading title="Questions people ask first">
         The full contract is in the{" "}
         <Link href="/rules" className="text-yes">
           market rules
@@ -533,17 +540,17 @@ function Questions() {
   );
 }
 
-function Closing({ featured }: { featured: LadderListItem | null }) {
+function Closing({ item }: { item: LadderListItem | null }) {
   return (
     <section className="flex flex-col items-start gap-5 border-line border-t pt-12 sm:flex-row sm:items-center sm:justify-between">
-      <p className="m-0 max-w-[520px] text-balance font-semibold text-[24px] leading-tight tracking-[-0.02em]">
+      <p className="m-0 max-w-[520px] text-balance font-semibold text-[26px] leading-tight tracking-[-0.025em]">
         Make a forecast with test USDC. It takes a minute.
       </p>
       <Link
-        href={featured ? `/l/${featured.id}` : "/ladders"}
+        href={item ? `/l/${item.id}` : "/ladders"}
         className={cn(buttonVariants({ variant: "yes", size: "lg" }), "no-underline")}
       >
-        {featured ? "Trade the live ladder" : "See the ladders"}
+        {item ? "Start trading" : "See the ladders"}
         <ArrowRight aria-hidden />
       </Link>
     </section>
@@ -552,11 +559,10 @@ function Closing({ featured }: { featured: LadderListItem | null }) {
 
 function LandingSkeleton() {
   return (
-    <div aria-busy className="grid gap-10 pt-10 lg:grid-cols-[1.1fr_0.9fr]">
+    <div aria-busy className="grid gap-10 pt-10 lg:grid-cols-2">
       <div className="flex flex-col gap-4">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-28 w-full" />
-        <Skeleton className="h-20 w-4/5" />
+        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-16 w-4/5" />
       </div>
       <Skeleton className="h-80 w-full rounded-xl" />
     </div>

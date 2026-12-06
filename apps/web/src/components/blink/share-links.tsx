@@ -48,8 +48,7 @@ export function ShareLinks({
   post.searchParams.set("url", pageUrl);
   return (
     <div className="flex flex-col gap-5">
-      <CopyRow label="Ladder link" value={pageUrl} />
-      <CopyRow label="Action URL" value={`solana-action:${actionUrl}`} />
+      <CopyRow label="Share this link" value={pageUrl} />
       <a
         href={post.toString()}
         target="_blank"
@@ -61,14 +60,23 @@ export function ShareLinks({
       >
         Post on X
       </a>
-      <ul className="m-0 flex list-none flex-col gap-2 p-0 text-muted-foreground text-sm leading-relaxed">
-        <li>
-          The ladder link carries the blink: our <span className="num">actions.json</span> maps it
-          to this Action.
-        </li>
-        <li>Signs with the wallet you connect here. Phantom works in Testnet Mode.</li>
-        <li>X shows blinks only for registered Actions; this one runs on devnet.</li>
-      </ul>
+      <p className="m-0 max-w-[46ch] text-muted-foreground text-sm leading-relaxed">
+        Shared anywhere, it shows a preview of the live odds. Wallets and extensions that support
+        Solana Actions turn the same link into this card.
+      </p>
+      <details className="group text-sm">
+        <summary className="cursor-pointer list-none text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+          For developers
+        </summary>
+        <div className="mt-3 flex flex-col gap-3">
+          <CopyRow label="Action URL" value={`solana-action:${actionUrl}`} />
+          <p className="m-0 text-muted-foreground leading-relaxed">
+            The raw Action behind the link. Blink clients find it through our{" "}
+            <span className="num">actions.json</span>, so you only need it to call the Action
+            directly.
+          </p>
+        </div>
+      </details>
     </div>
   );
 }
