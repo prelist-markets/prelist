@@ -3,9 +3,8 @@ import { z } from "zod";
 
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
+  /** Devnet RPC; it must serve transaction history, which fills are read from (Helius does). */
   SOLANA_RPC_URL: z.url().default("https://api.devnet.solana.com"),
-  /** Devnet RPC that keeps transaction history; some providers' devnet nodes don't serve it. */
-  SOLANA_HISTORY_RPC_URL: z.url().default("https://api.devnet.solana.com"),
   /** Only markets created by this key are shown, so nobody can slip a market into a ladder. */
   PRELIST_KEEPER_PUBKEY: z.string().default("9xSUHNMwVbe84oDketHX3vNDfS8htQvyk4pdbJECWBqa"),
   /** The keeper's base URL, for the admin page's health view and ladder creation. Optional. */

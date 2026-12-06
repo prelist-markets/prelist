@@ -35,9 +35,8 @@ const ACCOUNTS_PER_CALL = 100;
 
 /**
  * Raw balances of the wallet's associated token accounts for the given mints, by mint. Missing
- * and empty accounts are left out. Deriving the addresses avoids getTokenAccountsByOwner, which
- * needs an index many RPC providers don't keep for devnet; this works on any node, 100 mints per
- * call.
+ * and empty accounts are left out. Deriving the addresses reads only the accounts we care about,
+ * 100 mints per call, and needs no owner index on the node.
  */
 export async function tokenBalances(
   context: ChainContext,

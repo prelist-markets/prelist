@@ -28,11 +28,7 @@ export function createDeps(config: Config, log: Logger = jsonLogger): Deps {
   const keypair = loadKeypair(config.PRELIST_KEEPER_KEYPAIR);
   return {
     db: connect(config.DATABASE_URL),
-    chain: createChainAdapter(
-      new Connection(config.SOLANA_RPC_URL, "confirmed"),
-      keypair,
-      new Connection(config.SOLANA_HISTORY_RPC_URL, "confirmed"),
-    ),
+    chain: createChainAdapter(new Connection(config.SOLANA_RPC_URL, "confirmed"), keypair),
     data: createDataAdapter(new DataClient()),
     pyth: createPythAdapter(new Connection(config.MAINNET_RPC_URL, "confirmed")),
     log,

@@ -79,6 +79,7 @@ Every request is stored with its endpoint, parameters and fetch time in the sett
 - **Sponsored fees.** A sponsor key pays network fees and account rent, so a new wallet can trade with no SOL. It only signs transactions the app built.
 - **Wallets.** A browser burner wallet, plus Phantom, Solflare and Backpack through Wallet Standard.
 - **Settlement.** The keeper resolves each rung on-chain after the close; the program refuses resolution before the end time. The Pyth cross-check reads Pyth's on-chain SOL/USD account on mainnet once a minute during the window.
+- **RPC.** [Helius](https://www.helius.dev) on devnet (markets, trades, transaction history for fills) and mainnet (Pyth). Only standard Solana RPC methods are used, so any full RPC works, and the API key stays on the server.
 
 ## Why the pm-AMM
 
@@ -174,7 +175,7 @@ docs/         product, architecture, market rules, roadmap
 | Web app | Next.js, React, Tailwind CSS, shadcn/ui, TanStack Query |
 | Keeper | Node.js, Hono, bundled with esbuild into one file |
 | Data | Neon Postgres, Drizzle ORM |
-| Chain | Solana, pm-AMM program and SDK, `@solana/web3.js`, Wallet Standard |
+| Chain | Solana, pm-AMM program and SDK, `@solana/web3.js`, Wallet Standard, Helius RPC |
 | Market data | CoinGecko API, Pyth |
 | Tooling | pnpm, Turborepo, TypeScript, Vitest, Biome |
 

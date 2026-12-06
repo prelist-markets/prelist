@@ -2,7 +2,7 @@ import "server-only";
 import { readMarkets, rungMints, tokenChanges } from "@prelist/chain";
 import { type NewFill, recordFills, rungsByMarket } from "@prelist/db";
 import { PublicKey } from "@solana/web3.js";
-import { getChain, getDb, getHistoryConnection, keeperAuthority } from "./clients";
+import { getChain, getDb, keeperAuthority } from "./clients";
 import { getSponsor } from "./sponsor";
 
 /**
@@ -11,7 +11,7 @@ import { getSponsor } from "./sponsor";
  */
 export async function recordFillsFor(signature: string): Promise<void> {
   const context = getChain();
-  const tx = await getHistoryConnection().getTransaction(signature, {
+  const tx = await context.connection.getTransaction(signature, {
     commitment: "confirmed",
     maxSupportedTransactionVersion: 0,
   });

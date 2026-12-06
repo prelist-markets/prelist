@@ -7,7 +7,6 @@ import { env } from "./env";
 
 let db: Db | null = null;
 let chain: ChainContext | null = null;
-let history: Connection | null = null;
 let data: DataClient | null = null;
 
 export function getDb(): Db {
@@ -18,12 +17,6 @@ export function getDb(): Db {
 export function getChain(): ChainContext {
   chain ??= createChainContext(new Connection(env().SOLANA_RPC_URL, "confirmed"), DEVNET);
   return chain;
-}
-
-/** For reading confirmed transactions; the main RPC may not keep history. */
-export function getHistoryConnection(): Connection {
-  history ??= new Connection(env().SOLANA_HISTORY_RPC_URL, "confirmed");
-  return history;
 }
 
 export function keeperAuthority(): PublicKey {

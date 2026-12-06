@@ -4,11 +4,9 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1),
   /** Path to the keeper keypair JSON, or the JSON array itself (for hosts with secret stores). */
   PRELIST_KEEPER_KEYPAIR: z.string().min(1),
-  /** Devnet RPC where the pm-AMM markets live. */
+  /** Devnet RPC where the pm-AMM markets live; it must serve transaction history (Helius does). */
   SOLANA_RPC_URL: z.url().default("https://api.devnet.solana.com"),
-  /** Devnet RPC that keeps transaction history; some providers' devnet nodes don't serve it. */
-  SOLANA_HISTORY_RPC_URL: z.url().default("https://api.devnet.solana.com"),
-  /** Mainnet RPC for reading Pyth's on-chain prices (OrbitFlare or Helius in production). */
+  /** Mainnet RPC for reading Pyth's on-chain prices. */
   MAINNET_RPC_URL: z.url().default("https://api.mainnet-beta.solana.com"),
   PORT: z.coerce.number().int().positive().default(8787),
   /** Bearer token for admin endpoints; admin routes are disabled when unset. */

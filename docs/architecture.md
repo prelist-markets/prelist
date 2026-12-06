@@ -128,7 +128,7 @@ Next.js App Router with React Server Components for public pages, and TanStack Q
 
 Route handlers serve read APIs and Solana Actions (Blinks).
 
-Live state uses batched RPC reads with polling. Account subscriptions over a dedicated RPC provider replace polling once traffic justifies it.
+Live state uses batched RPC reads with polling, cached on the server so many viewers share one read. RPC is Helius, called only from the server so the API key never reaches the browser. Account subscriptions over Helius WebSockets, relayed by a long-running service, replace polling once traffic justifies it.
 
 ## Settlement flow
 
