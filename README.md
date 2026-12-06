@@ -24,7 +24,7 @@ Every Prelist market is a **ladder**: one question, "what will this token be wor
 - Each rung is its own market on the [pm-AMM](https://www.paradigm.xyz/writing/pm-amm), an automated market maker designed for outcome tokens.
 - A keeper creates ladders, prices their starting odds, settles them from [CoinGecko](https://www.coingecko.com/en/api) pool data at a fixed time, and publishes every input.
 
-The same engine runs **launch ladders** (a token's FDV one day after launch) and **price ladders** (an asset's price at a daily or weekly close). Daily and weekly SOL price ladders run on devnet now; launch ladders are demonstrated on 13 past launches in [replays](#launch-replays).
+The same engine runs **launch ladders** (a token's FDV one day after launch) and **price ladders** (an asset's price at a daily or weekly close). Daily and weekly SOL price ladders run on devnet now, and so does the first live launch ladder: GARDEN, a MetaDAO sale closing 11 Dec 2026, priced from 11 past MetaDAO sales (market rules 7). Launch ladders are also demonstrated on 13 past launches in [replays](#launch-replays).
 
 ## Try it in two minutes
 
@@ -42,7 +42,7 @@ The same engine runs **launch ladders** (a token's FDV one day after launch) and
 Rules are fixed before trading opens ([docs/market-rules.md](docs/market-rules.md), versioned, also at [/rules](https://prelist-markets.vercel.app/rules)). In short:
 
 - **The price** is a time-weighted average of 1-minute closes on the asset's reference pool: 5 minutes before the close for price ladders, 30 minutes for launch ladders. Launch ladders settle on FDV: that price × total supply.
-- **Only trusted pools count:** pools against USDC or USDT, or SOL for launch ladders. A pool against an unknown token can report any liquidity it likes.
+- **Only trusted pools count:** pools against USDC or USDT, or SOL for launch ladders. A pool against an unknown token can report any liquidity it likes. The reference pool needs $50,000 of liquidity for price ladders and $10,000 for launch ladders, whose pools start small.
 - **Each pool's own exchange rate** is used, never a data provider's USD conversion, so every number can be recomputed from the pool alone. SOL prices are converted with SOL's own pool over the same minutes.
 - **Guards:** a TWAP needs trades in at least half its minutes; thin or missing data falls back to a backup pool, then to manual review. Price ladders are cross-checked against Pyth's on-chain feed (or the backup pool), and a gap above 0.5% holds settlement for review.
 - **Evidence:** every settlement publishes each minute's close, the pools used, every CoinGecko request with its time, and every resolution transaction.
@@ -81,7 +81,8 @@ Every request is stored with its endpoint, parameters and fetch time in the sett
 - **Markets.** Every rung is a pm-AMM market on Solana devnet (program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y`), created with an absolute end time and seeded with test USDC by the keeper. YES and NO are SPL tokens that wallets and other apps can read.
 - **Trading.** Quotes are exact simulations of the swap against the live pool. Buys, sells and claims are built server-side, signed by the trader's wallet, and always carry a minimum output. Claims for many rungs are packed into as few transactions as fit.
 - **Range bets.** YES on the lower strike and NO on the upper one ([market rules 6.2](docs/market-rules.md)), bought in one transaction so both legs fill or neither does. The quote simulates both swaps together, and the portfolio splits the single payment between the legs using what each rung's pool vault received.
-- **Blinks.** Every ladder is a [Solana Action](https://github.com/solana-developers/solana-actions): `/actions.json` maps ladder pages to `/api/actions/ladder/[id]`, which returns the question, live odds and a strike, side and amount form, with a live image of the ladder. The POST builds the same sponsored trade as the app, funds a new wallet with test USDC first if it has none, and a chained callback records the fill for the portfolio. Devnet only (`solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`).
+- **Live forecast chart.** The market's median and middle 50%, read off the rung prices every 5 minutes by the keeper and every 5 seconds in the browser, drawn against the asset's price with each strike as a gridline.
+- **Blinks.** Every ladder is a [Solana Action](https://github.com/solana-developers/solana-actions): `/actions.json` maps ladder pages to `/api/actions/ladder/[id]`, which returns the question, live odds and a strike, side and amount form, with a live image of the ladder. The POST builds the same sponsored trade as the app, funds a new wallet with test USDC first if it has none, and a chained callback records the fill for the portfolio. Devnet only (`solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`). Each ladder's `/blink` page renders its Action with Dialect's open-source blink client and trades it with the connected wallet.
 - **Sponsored fees.** A sponsor key pays network fees and account rent, so a new wallet can trade with no SOL. It only signs transactions the app built.
 - **Wallets.** A browser burner wallet, plus Phantom, Solflare and Backpack through Wallet Standard.
 - **Settlement.** The keeper resolves each rung on-chain after the close; the program refuses resolution before the end time. The Pyth cross-check reads Pyth's on-chain SOL/USD account on mainnet once a minute during the window.
@@ -155,12 +156,12 @@ Optional: `PRELIST_SPONSOR_KEYPAIR` (a second funded devnet key) lets wallets wi
 ## Tests
 
 ```bash
-pnpm test        # 329 tests across all packages
+pnpm test        # 340 tests across all packages
 pnpm typecheck
 pnpm lint
 ```
 
-`packages/core` (146 tests) covers every rule and edge case in the market rules, with reference values computed independently and randomized invariants. The data client is tested on recorded real CoinGecko responses, the database layer on an in-memory Postgres with the real migrations, and the replay engine is pinned to its recorded inputs.
+`packages/core` (147 tests) covers every rule and edge case in the market rules, with reference values computed independently and randomized invariants. The data client is tested on recorded real CoinGecko responses, the database layer on an in-memory Postgres with the real migrations, and the replay engine is pinned to its recorded inputs.
 
 ## Repository layout
 
