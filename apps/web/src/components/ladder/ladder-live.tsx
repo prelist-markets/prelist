@@ -72,7 +72,7 @@ function ClosedPanel({
         <p className="m-0 text-sm">
           <span className="text-yes">{wins.yes} YES</span> ·{" "}
           <span className="text-no">{wins.no} NO</span>. Winning shares pay 1 USDC each; claim them
-          from Portfolio.
+          under Your position or from Portfolio.
         </p>
         <div className="flex flex-wrap gap-2">
           <Link href={`/evidence/${ladder.id}`} className={buttonVariants({ variant: "outline" })}>
